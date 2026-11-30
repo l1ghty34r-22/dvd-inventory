@@ -164,3 +164,16 @@ def test_link_uses_app_url_not_the_request(client, auth_headers, outbox):
         headers={"Origin": "https://evil.example"},
     )
     assert "evil.example" not in outbox[0]["text"]
+
+
+def test_reset_email_is_branded(client, auth_headers, outbox):
+    ask(client, "uros@example.com")
+    email = outbox[0]
+    link = f"https://neverdisc.example/reset-password?token={token_from(email)}"
+    assert email["subject"] == "Reset your NeverDisc password"
+    html = email["html"]
+    # The button, and the written-out link (its href and its visible text).
+    assert html.count(link) == 3
+    assert "https://neverdisc.example/email-logo.png" in html
+    assert "https://neverdisc.example/privacy" in html
+    assert "Every disc deserves a shelf" in html

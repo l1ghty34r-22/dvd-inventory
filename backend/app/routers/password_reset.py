@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, status
 from sqlalchemy import select, update
 
-from app import mailer
+from app import emails, mailer
 from app.config import settings
 from app.deps import DbSession
 from app.models import PasswordReset, User
@@ -49,20 +49,10 @@ def _site_url(request: Request) -> str:
     return (request.headers.get("origin") or str(request.base_url)).rstrip("/")
 
 
-def _send_reset_email(to: str, link: str) -> None:
-    text = (
-        "Someone (hopefully you) asked to reset the password for your NeverDisc account.\n\n"
-        f"Choose a new password here (the link works once, for 1 hour):\n{link}\n\n"
-        "If it wasn't you, ignore this email: your password stays the same."
-    )
-    html = f"""<p>Someone (hopefully you) asked to reset the password for your NeverDisc
-account.</p>
-<p><a href="{link}" style="display:inline-block;padding:10px 18px;background:#4338ca;color:#fff;
-border-radius:8px;text-decoration:none;font-weight:600">Choose a new password</a></p>
-<p style="color:#5d6070">The link works once, for 1 hour. If it wasn't you, ignore this email:
-your password stays the same.</p>"""
+def _send_reset_email(to: str, link: str, site: str) -> None:
+    subject, text, html = emails.password_reset(link, site)
     try:
-        mailer.send_email(to, "Reset your NeverDisc password", text, html)
+        mailer.send_email(to, subject, text, html)
     except Exception:  # noqa: BLE001 - never let a mail failure surface to the requester
         log.exception("Could not send the password reset email")
 
@@ -99,7 +89,7 @@ def forgot_password(
     )
     db.commit()
     # Sent after the response, so how long it takes can't hint whether the account exists.
-    background.add_task(_send_reset_email, user.email, f"{site}/reset-password?token={token}")
+    background.add_task(_send_reset_email, user.email, f"{site}/reset-password?token={token}", site)
     return {"message": SENT_MESSAGE}
 
 
