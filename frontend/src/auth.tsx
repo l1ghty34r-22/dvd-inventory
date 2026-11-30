@@ -9,7 +9,10 @@ interface AuthState {
   loading: boolean;
   /** `otp` is the authenticator (or recovery) code, for accounts with two-factor on. */
   login: (email: string, password: string, otp?: string) => Promise<void>;
+  /** Creates the account; logging in waits until the email is confirmed. */
   register: (email: string, password: string) => Promise<void>;
+  /** Log in with a token the server already issued (e.g. from a confirmation link). */
+  loginWithToken: (token: string) => Promise<void>;
   logout: () => void;
   /** After a settings change: store the user the server sent back, and a new token if any. */
   updateAccount: (user: User | null, token?: string) => void;
@@ -37,13 +40,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(await api.me());
   }, []);
 
-  const register = useCallback(
-    async (email: string, password: string) => {
-      await api.register(email, password);
-      await login(email, password);
-    },
-    [login],
-  );
+  const register = useCallback(async (email: string, password: string) => {
+    await api.register(email, password);
+  }, []);
+
+  const loginWithToken = useCallback(async (token: string) => {
+    setToken(token);
+    setUser(await api.me());
+  }, []);
 
   const logout = useCallback(() => {
     setToken(null);
@@ -56,8 +60,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, loading, login, register, logout, updateAccount }),
-    [user, loading, login, register, logout, updateAccount],
+    () => ({ user, loading, login, register, loginWithToken, logout, updateAccount }),
+    [user, loading, login, register, loginWithToken, logout, updateAccount],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

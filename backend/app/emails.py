@@ -92,3 +92,54 @@ def password_reset(link: str, site: str) -> tuple[str, str, str]:
         </p>"""
     html = _layout(site, "Choose a new password. The link works once, for 1 hour.", body)
     return subject, text, html
+
+
+def confirm_email(link: str, site: str, changing: bool = False) -> tuple[str, str, str]:
+    """Sent at sign-up, and to the new address when someone changes their email."""
+    if changing:
+        subject = "Confirm your new NeverDisc email"
+        heading = "Confirm your new email"
+        intro = (
+            "You asked to change the email for your NeverDisc account to this address. "
+            "Click the button to confirm it; until then your old email stays in use."
+        )
+        ignore = "If it wasn't you, ignore this email and nothing will change."
+        button = "Confirm new email"
+    else:
+        subject = "Confirm your NeverDisc email"
+        heading = "Welcome to NeverDisc"
+        intro = (
+            "Thanks for signing up. Confirm this is your email address and you'll be logged "
+            "straight in to start your shelf."
+        )
+        ignore = "If you didn't sign up, ignore this email and no account will be activated."
+        button = "Confirm my email"
+    text = (
+        f"{heading}\n\n{intro}\n\n"
+        f"Confirm here (the link works once, for 24 hours):\n{link}\n\n{ignore}\n\n"
+        "NeverDisc - Every disc deserves a shelf"
+    )
+    safe_link = escape(link, quote=True)
+    body = f"""
+        <h1 style="margin:0 0 12px;font-size:24px;line-height:1.25;font-weight:700;
+          letter-spacing:-0.02em;color:{INK};">{escape(heading)}</h1>
+        <p style="margin:0 0 24px;font-size:16px;line-height:1.55;color:{INK};">
+          {escape(intro)}
+        </p>
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+          <tr><td style="border-radius:10px;background:{ACCENT};">
+            <a href="{safe_link}" style="display:inline-block;padding:14px 26px;
+              font-family:{FONT};font-size:16px;font-weight:700;color:#ffffff;
+              text-decoration:none;border-radius:10px;">{escape(button)}</a>
+          </td></tr>
+        </table>
+        <p style="margin:24px 0 0;font-size:14px;line-height:1.55;color:{MUTED};">
+          The link works once, for 24 hours. {escape(ignore)}
+        </p>
+        <p style="margin:24px 0 0;padding-top:20px;border-top:1px solid {LINE};font-size:12px;
+          line-height:1.55;color:{MUTED};word-break:break-all;">
+          Button not working? Copy this link into your browser:<br>
+          <a href="{safe_link}" style="color:{ACCENT};">{safe_link}</a>
+        </p>"""
+    html = _layout(site, f"{heading}. The link works once, for 24 hours.", body)
+    return subject, text, html

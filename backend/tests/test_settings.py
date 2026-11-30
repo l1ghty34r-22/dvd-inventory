@@ -47,18 +47,6 @@ def test_me_reports_two_factor_off(client, auth_headers):
     assert client.get("/api/auth/me", headers=auth_headers).json()["two_factor_enabled"] is False
 
 
-def test_change_email(client, auth_headers):
-    response = client.post(
-        "/api/auth/email",
-        json={"new_email": "New@Example.com", "password": PASSWORD},
-        headers=auth_headers,
-    )
-    assert response.status_code == 200
-    assert response.json()["email"] == "new@example.com"
-    assert login(client, "new@example.com").status_code == 200
-    assert login(client, "uros@example.com").status_code == 404
-
-
 def test_change_email_checks_password_and_clashes(client, auth_headers):
     register_and_login(client, "taken@example.com")
     wrong = client.post(

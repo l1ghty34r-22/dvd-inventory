@@ -1,6 +1,5 @@
 """Forgot password: email a one-time link, then set a new password with it."""
 
-import hashlib
 import logging
 import secrets
 from datetime import UTC, datetime, timedelta
@@ -11,6 +10,7 @@ from sqlalchemy import select, update
 from app import emails, lockout, mailer
 from app.config import settings
 from app.deps import DbSession
+from app.links import aware, hash_token, site_url
 from app.models import PasswordReset, User
 from app.schemas import ForgotPassword, ResetPassword
 from app.security import hash_password, verify_password
@@ -25,28 +25,6 @@ SENT_MESSAGE = (
     "If an account exists for that email, we've sent a link to reset the password. "
     "It works for 1 hour."
 )
-
-
-def _hash(token: str) -> str:
-    return hashlib.sha256(token.encode("utf-8")).hexdigest()
-
-
-def _aware(moment: datetime) -> datetime:
-    # SQLite gives back naive datetimes; treat them as UTC like we stored them.
-    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
-
-
-def _site_url(request: Request) -> str:
-    """Where the link in the email points. In production only the configured APP_URL is used:
-    taking it from the request would let someone make the email link to their own site."""
-    if settings.app_url:
-        return settings.app_url.rstrip("/")
-    if settings.app_env == "production":
-        raise HTTPException(
-            status.HTTP_503_SERVICE_UNAVAILABLE,
-            "Password reset isn't set up yet (APP_URL is empty)",
-        )
-    return (request.headers.get("origin") or str(request.base_url)).rstrip("/")
 
 
 def _send_reset_email(to: str, link: str, site: str) -> None:
@@ -66,7 +44,7 @@ def forgot_password(
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE, "Password reset emails aren't set up yet"
         )
-    site = _site_url(request)
+    site = site_url(request)
     user = db.scalar(select(User).where(User.email == payload.email.lower()))
     if user is None:
         return {"message": SENT_MESSAGE}
@@ -78,13 +56,16 @@ def forgot_password(
         .limit(1)
     )
     now = datetime.now(UTC)
-    if latest is not None and now - _aware(latest) < RESEND_AFTER:
+    if latest is not None and now - aware(latest) < RESEND_AFTER:
         return {"message": SENT_MESSAGE}
 
     token = secrets.token_urlsafe(32)
     db.add(
         PasswordReset(
-            user_id=user.id, token_hash=_hash(token), created_at=now, expires_at=now + LINK_LIFETIME
+            user_id=user.id,
+            token_hash=hash_token(token),
+            created_at=now,
+            expires_at=now + LINK_LIFETIME,
         )
     )
     db.commit()
@@ -95,9 +76,11 @@ def forgot_password(
 
 @router.post("/reset-password")
 def reset_password(payload: ResetPassword, db: DbSession) -> dict[str, str]:
-    reset = db.scalar(select(PasswordReset).where(PasswordReset.token_hash == _hash(payload.token)))
+    reset = db.scalar(
+        select(PasswordReset).where(PasswordReset.token_hash == hash_token(payload.token))
+    )
     now = datetime.now(UTC)
-    if reset is None or reset.used_at is not None or _aware(reset.expires_at) < now:
+    if reset is None or reset.used_at is not None or aware(reset.expires_at) < now:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
             "This reset link has expired or was already used. Ask for a new one.",

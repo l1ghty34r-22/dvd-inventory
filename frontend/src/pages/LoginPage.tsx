@@ -1,8 +1,9 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 
-import { ApiError, TWO_FACTOR_REQUIRED } from "../api";
+import { ApiError, EMAIL_NOT_VERIFIED, TWO_FACTOR_REQUIRED } from "../api";
 import { useAuth } from "../auth";
+import { ResendConfirmation } from "../components/ResendConfirmation";
 import { Link } from "../router";
 
 /** Log in: a small, plain card. Creating an account has its own page (SignupPage). */
@@ -15,6 +16,8 @@ export function LoginPage() {
   const [unknownEmail, setUnknownEmail] = useState<string | null>(null);
   // Once the password is right for an account with two-factor on, ask for the code.
   const [needsCode, setNeedsCode] = useState(false);
+  // The password was right but the email was never confirmed.
+  const [unconfirmed, setUnconfirmed] = useState<string | null>(null);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -22,6 +25,7 @@ export function LoginPage() {
     event.preventDefault();
     setError(null);
     setUnknownEmail(null);
+    setUnconfirmed(null);
     setBusy(true);
     try {
       // On success the app sees the user and moves on to the dashboard.
@@ -29,6 +33,9 @@ export function LoginPage() {
     } catch (err) {
       if (err instanceof ApiError && err.status === 404) setUnknownEmail(email.trim());
       else if (err instanceof ApiError && err.message === TWO_FACTOR_REQUIRED) setNeedsCode(true);
+      else if (err instanceof ApiError && err.message === EMAIL_NOT_VERIFIED) {
+        setUnconfirmed(email.trim().toLowerCase());
+      }
       else if (err instanceof ApiError && err.message === "Incorrect two-factor code") {
         setError("That code didn't work. Use the newest one from your app, or a recovery code.");
       } else setError(err instanceof Error ? err.message : "Something went wrong. Try again.");
@@ -92,6 +99,15 @@ export function LoginPage() {
             <p className="muted hint">Two-factor authentication is on for this account.</p>
           )}
           {error && <p className="error">{error}</p>}
+          {unconfirmed && (
+            <div className="auth-notice" role="alert">
+              <p>
+                <strong>Please confirm your email first.</strong> We sent a link to {unconfirmed}{" "}
+                when you signed up; click it and you&apos;ll be logged in.
+              </p>
+              <ResendConfirmation email={unconfirmed} />
+            </div>
+          )}
           {unknownEmail && (
             <div className="auth-notice" role="alert">
               <p>

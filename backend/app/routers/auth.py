@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Form, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import select
 
@@ -9,6 +9,7 @@ from app.deps import CurrentUser, DbSession
 from app.models import User
 from app.schemas import (
     EmailChange,
+    Message,
     PasswordChange,
     PasswordConfirm,
     RecoveryCodes,
@@ -25,6 +26,7 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 # The log-in page looks for this exact message to show the code box.
 TWO_FACTOR_REQUIRED = "Two-factor code required"
+EMAIL_NOT_VERIFIED = "Please confirm your email first"
 SAME_PASSWORD = "Your new password can't be the same as your current one."
 
 
@@ -51,12 +53,20 @@ def _use_second_factor(user: User, code: str) -> bool:
 
 
 @router.post("/register", response_model=UserOut, status_code=status.HTTP_201_CREATED)
-def register(payload: UserCreate, db: DbSession) -> User:
+def register(
+    payload: UserCreate, request: Request, db: DbSession, background: BackgroundTasks
+) -> User:
+    """Create the account and email a link to confirm the address; logging in waits for it."""
+    from app.routers.account import require_mail, send_confirmation
+
+    require_mail()
     email = payload.email.lower()
     if db.scalar(select(User).where(User.email == email)) is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Email already registered")
-    user = User(email=email, password_hash=hash_password(payload.password))
+    user = User(email=email, password_hash=hash_password(payload.password), email_verified=False)
     db.add(user)
+    db.flush()
+    send_confirmation(db, user, email, request, background)
     db.commit()
     return user
 
@@ -79,6 +89,9 @@ def login(
     lockout.check_not_locked(user)
     if not verify_password(form.password, user.password_hash):
         _fail(user, db, "Incorrect password")
+    if not user.email_verified:
+        # Right password, but the address was never confirmed. Not a failed attempt.
+        raise HTTPException(status.HTTP_403_FORBIDDEN, EMAIL_NOT_VERIFIED)
     if user.totp_enabled:
         if not otp:
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, TWO_FACTOR_REQUIRED)
@@ -107,18 +120,31 @@ def me(user: CurrentUser) -> User:
     return user
 
 
-@router.post("/email", response_model=UserOut)
-def change_email(payload: EmailChange, user: CurrentUser, db: DbSession) -> User:
+@router.post("/email", response_model=Message)
+def change_email(
+    payload: EmailChange,
+    user: CurrentUser,
+    request: Request,
+    db: DbSession,
+    background: BackgroundTasks,
+) -> Message:
+    """Email a link to the new address; the email only changes once that link is clicked."""
+    from app.routers.account import require_mail, send_confirmation
+
     _check_password(user, payload.password)
     new_email = payload.new_email.lower()
-    if new_email != user.email:
-        if db.scalar(select(User).where(User.email == new_email)) is not None:
-            raise HTTPException(
-                status.HTTP_409_CONFLICT, "That email is already used by another account"
-            )
-        user.email = new_email
-        db.commit()
-    return user
+    if new_email == user.email:
+        raise HTTPException(422, "That's already your email.")
+    if db.scalar(select(User).where(User.email == new_email)) is not None:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "That email is already used by another account"
+        )
+    require_mail()
+    send_confirmation(db, user, new_email, request, background, changing=True)
+    db.commit()
+    return Message(
+        message=f"We've sent a link to {new_email}. Your email changes once you click it."
+    )
 
 
 @router.post("/password", response_model=Token)

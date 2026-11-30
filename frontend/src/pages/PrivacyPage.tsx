@@ -35,6 +35,10 @@ export function PrivacyPage() {
           authentication and hashed one-time recovery codes.
         </li>
         <li>
+          <strong>Email confirmation:</strong> whether your email address is confirmed, and a
+          hashed, single-use token for each confirmation link, which expires after 24 hours.
+        </li>
+        <li>
           <strong>Password resets:</strong> a hashed, single-use token for each reset link, which
           expires after one hour.
         </li>
@@ -55,9 +59,9 @@ export function PrivacyPage() {
           to UPCitemdb to find the product name.
         </li>
         <li>
-          <strong>Google (Gmail):</strong> password reset emails are sent through the Gmail API
-          from NeverDisc&apos;s own account. Only your email address and the reset link are sent.
-          NeverDisc does not access your Google account or any of your Google data.
+          <strong>Google (Gmail):</strong> confirmation and password reset emails are sent through
+          the Gmail API from NeverDisc&apos;s own account. Only your email address and the link
+          are sent. NeverDisc does not access your Google account or any of your Google data.
         </li>
         <li>
           <strong>Hosting:</strong> the app and its database run on cloud hosting providers, who
@@ -74,8 +78,8 @@ export function PrivacyPage() {
         <li>Change your email, password, bio or picture at any time in Settings.</li>
         <li>Remove any disc from your shelf, or remove your profile picture, whenever you like.</li>
         <li>
-          To have your account and everything in it deleted, reply to any email you have received
-          from NeverDisc and ask; it will be removed within 30 days.
+          Delete your account and everything in it yourself, at any time, in Settings under
+          Delete account. It is removed straight away.
         </li>
       </ul>
 

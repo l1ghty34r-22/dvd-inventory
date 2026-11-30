@@ -55,6 +55,8 @@ def upgrade_schema(bind: Engine) -> None:
                 "recovery_codes": "JSON",
                 "bio": "TEXT",
                 "failed_logins": "INTEGER NOT NULL DEFAULT 0",
+                # Accounts made before confirmation existed count as confirmed.
+                "email_verified": "BOOLEAN NOT NULL DEFAULT TRUE",
                 "locked_until": "TIMESTAMP WITH TIME ZONE",
             }
             for name, definition in new_columns.items():

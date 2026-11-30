@@ -30,6 +30,7 @@ class UserOut(BaseModel):
     id: int
     email: EmailStr
     two_factor_enabled: bool = Field(validation_alias="totp_enabled", default=False)
+    email_verified: bool = True
     bio: str | None = None
     avatar_url: str | None = None
 
@@ -260,3 +261,21 @@ class ResetPassword(BaseModel):
     new_password: str = Field(min_length=8)
 
     _check_password = field_validator("new_password")(_password_fits_bcrypt)
+
+
+class VerifyEmail(BaseModel):
+    token: str = Field(min_length=20, max_length=200)
+
+
+class ResendVerification(BaseModel):
+    email: EmailStr
+
+
+class DeleteAccount(BaseModel):
+    password: str
+    # Needed when two-factor authentication is on.
+    code: str | None = Field(default=None, max_length=20)
+
+
+class Message(BaseModel):
+    message: str

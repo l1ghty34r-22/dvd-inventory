@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 
 import { useAuth } from "../auth";
+import { ResendConfirmation } from "../components/ResendConfirmation";
 import { Link } from "../router";
 
 const PERKS = [
@@ -22,6 +23,8 @@ export function SignupPage() {
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Set once the account is created: show "check your inbox" instead of the form.
+  const [sentTo, setSentTo] = useState<string | null>(null);
 
   const mismatch = confirm.length > 0 && confirm !== password;
 
@@ -32,8 +35,10 @@ export function SignupPage() {
     if (password !== confirm) return;
     setBusy(true);
     try {
-      // Creates the account and logs in; the app then moves on to the dashboard.
+      // Creates the account; a link to confirm the email is on its way.
       await register(email, password);
+      setSentTo(email.trim().toLowerCase());
+      setBusy(false);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Something went wrong. Try again.";
       setError(
@@ -59,6 +64,25 @@ export function SignupPage() {
         </section>
 
         <div className="signup-form">
+          {sentTo ? (
+            <>
+              <h1>Check your inbox</h1>
+              <div className="auth-notice sent-notice" role="status">
+                <p>
+                  We&apos;ve sent a link to <strong>{sentTo}</strong>. Click it to confirm your
+                  email and you&apos;ll be logged straight in.
+                </p>
+              </div>
+              <ResendConfirmation email={sentTo} />
+              <p className="auth-switch">
+                Wrong email?{" "}
+                <button type="button" className="text-button" onClick={() => setSentTo(null)}>
+                  Start again
+                </button>
+              </p>
+            </>
+          ) : (
+          <>
           <h1>Create your account</h1>
           <p className="muted">Free, and it takes a few seconds.</p>
 
@@ -111,6 +135,8 @@ export function SignupPage() {
           <p className="auth-switch">
             Already have an account? <Link to="/login">Log in</Link>
           </p>
+          </>
+          )}
         </div>
       </div>
       <Link to="/" className="text-button back-link">

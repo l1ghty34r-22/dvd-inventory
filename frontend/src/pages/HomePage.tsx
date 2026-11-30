@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 import { useAuth } from "../auth";
 import { Link } from "../router";
 
@@ -18,9 +20,17 @@ const FEATURES = [
 
 export function HomePage() {
   const { user } = useAuth();
+  const [deleted] = useState(
+    () => new URLSearchParams(window.location.search).get("account") === "deleted",
+  );
 
   return (
     <main className="home">
+      {deleted && !user && (
+        <p className="deleted-notice" role="status">
+          Your account and everything in it have been deleted. Thanks for using NeverDisc.
+        </p>
+      )}
       <section className="hero">
         <p className="eyebrow">Your DVD and TV box sets, catalogued</p>
         <h1>Every disc you own, on one shelf.</h1>

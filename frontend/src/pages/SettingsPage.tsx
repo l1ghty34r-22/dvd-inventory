@@ -6,7 +6,7 @@ import type { TwoFactorSetup } from "../api";
 import { useAuth } from "../auth";
 import { Avatar } from "../components/Avatar";
 import { squareJpeg } from "../imageResize";
-import { Link } from "../router";
+import { Link, navigate } from "../router";
 
 function errorText(err: unknown): string {
   return err instanceof Error ? err.message : "Something went wrong. Try again.";
@@ -143,7 +143,7 @@ function ProfileSettings() {
 }
 
 function EmailSettings() {
-  const { user, updateAccount } = useAuth();
+  const { user } = useAuth();
   const [newEmail, setNewEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -156,9 +156,8 @@ function EmailSettings() {
     setError(null);
     setDone(null);
     try {
-      const updated = await api.changeEmail(newEmail.trim(), password);
-      updateAccount(updated);
-      setDone(`Your email is now ${updated.email}.`);
+      // The email only changes once the link sent to the new address is clicked.
+      setDone((await api.changeEmail(newEmail.trim(), password)).message);
       setNewEmail("");
       setPassword("");
     } catch (err) {
@@ -532,6 +531,99 @@ export function SettingsPage() {
       <EmailSettings />
       <PasswordSettings />
       <TwoFactorSettings />
+      <DeleteAccountSettings />
     </main>
+  );
+}
+
+function DeleteAccountSettings() {
+  const { user, logout } = useAuth();
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [sure, setSure] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const needsCode = user?.two_factor_enabled ?? false;
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (!sure) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.deleteAccount(password, needsCode ? code.trim() : undefined);
+      logout();
+      navigate("/?account=deleted");
+    } catch (err) {
+      setError(errorText(err));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Section
+      title="Delete account"
+      intro="Permanently delete your account and everything in it. This can't be undone."
+    >
+      {!open ? (
+        <button type="button" className="button danger-outline" onClick={() => setOpen(true)}>
+          Delete my account…
+        </button>
+      ) : (
+        <form className="settings-form delete-form" onSubmit={handleSubmit}>
+          <p>
+            This deletes your shelf, your profile picture, your bio and your login. If you want to
+            keep a copy of your collection, make a note of it first.
+          </p>
+          <label>
+            Your password
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password"
+              required
+            />
+          </label>
+          {needsCode && (
+            <label>
+              Code from your authenticator app
+              <input
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                placeholder="6-digit code, or a recovery code"
+                required
+              />
+            </label>
+          )}
+          <label className="check-row">
+            <input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} />
+            I understand this can&apos;t be undone
+          </label>
+          {error && <p className="error">{error}</p>}
+          <div className="settings-actions">
+            <button type="submit" className="button danger" disabled={busy || !sure}>
+              {busy ? "Deleting…" : "Delete my account forever"}
+            </button>
+            <button
+              type="button"
+              className="button secondary"
+              onClick={() => {
+                setOpen(false);
+                setPassword("");
+                setCode("");
+                setSure(false);
+                setError(null);
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+    </Section>
   );
 }

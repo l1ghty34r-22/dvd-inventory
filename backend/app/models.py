@@ -41,6 +41,9 @@ class User(Base):
     # A few lines about yourself, shown on your profile.
     bio: Mapped[str | None] = mapped_column(Text)
 
+    # Set once the owner clicks the link in the confirmation email sent at sign-up.
+    email_verified: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+
     # Wrong passwords / two-factor codes in a row, and when a lock from too many of them ends.
     failed_logins: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -135,6 +138,24 @@ class PasswordReset(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class EmailVerification(Base):
+    """A "confirm your email" link: sent at sign-up, and to the new address when it changes.
+
+    `email` is the address being confirmed; for a change it only becomes the account's email
+    once the link is clicked. Only a hash of the token is stored; it works once, for 24 hours.
+    """
+
+    __tablename__ = "email_verifications"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    email: Mapped[str] = mapped_column(String(255))
     token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

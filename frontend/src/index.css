@@ -2323,3 +2323,63 @@ textarea {
   margin-bottom: 0.75rem;
   text-align: center;
 }
+
+/* Email confirmation and deleting an account */
+
+.resend {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.resend .button {
+  justify-self: start;
+}
+
+.auth-notice .resend {
+  margin-top: 0.25rem;
+}
+
+.button.danger-outline {
+  padding: 0.5rem 0.95rem;
+  color: var(--danger);
+  background: var(--bg);
+  border: 1px solid #f3c4bf;
+}
+
+.button.danger-outline:hover {
+  background: var(--danger-soft);
+}
+
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.95rem;
+  color: var(--ink);
+}
+
+.check-row input {
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0;
+  accent-color: var(--danger);
+}
+
+.delete-form {
+  padding: 1rem;
+  background: var(--danger-soft);
+  border: 1px solid #f3c4bf;
+  border-radius: var(--radius);
+}
+
+.deleted-notice {
+  width: 100%;
+  max-width: 44rem;
+  margin: 0 auto 2rem;
+  padding: 0.85rem 1rem;
+  text-align: center;
+  background: #ecfdf3;
+  border: 1px solid #abefc6;
+  border-radius: 10px;
+}

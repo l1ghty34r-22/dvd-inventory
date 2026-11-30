@@ -9,6 +9,7 @@ from sqlalchemy.pool import StaticPool
 from app import barcodes, tmdb
 from app.database import Base, get_db
 from app.main import app
+from app.models import User
 
 FAKE_TMDB = {
     ("movie", 603): tmdb.TmdbTitle(
@@ -115,6 +116,11 @@ def register_and_login(client: TestClient, email: str, password: str = "s3cret-p
     """Create a user and return the Authorization header for them."""
     response = client.post("/api/auth/register", json={"email": email, "password": password})
     assert response.status_code == 201, response.text
+    # Skip the confirmation email: mark the address confirmed straight in the database.
+    db = next(app.dependency_overrides[get_db]())
+    db.query(User).filter(User.email == email.lower()).update({"email_verified": True})
+    db.commit()
+    db.close()
     response = client.post("/api/auth/login", data={"username": email, "password": password})
     assert response.status_code == 200, response.text
     return {"Authorization": f"Bearer {response.json()['access_token']}"}

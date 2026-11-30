@@ -2,6 +2,7 @@ export interface User {
   id: number;
   email: string;
   two_factor_enabled: boolean;
+  email_verified: boolean;
   bio: string | null;
   /** Address of the profile picture, or null for none. */
   avatar_url: string | null;
@@ -18,6 +19,9 @@ export interface TwoFactorSetup {
 
 /** The login error that means "now ask for the authenticator code". */
 export const TWO_FACTOR_REQUIRED = "Two-factor code required";
+
+/** The login error for an account whose email was never confirmed. */
+export const EMAIL_NOT_VERIFIED = "Please confirm your email first";
 
 export type MediaType = "movie" | "tv";
 
@@ -271,8 +275,22 @@ export const api = {
       json("POST", { token, new_password: newPassword }),
     ),
 
+  /** Emails a link to the new address; the email changes once it's clicked. */
   changeEmail: (newEmail: string, password: string) =>
-    request<User>("/auth/email", json("POST", { new_email: newEmail, password })),
+    request<{ message: string }>("/auth/email", json("POST", { new_email: newEmail, password })),
+
+  /** Confirms an email from its link, and logs in. */
+  verifyEmail: (token: string) =>
+    request<{ access_token: string }>("/auth/verify-email", json("POST", { token })),
+
+  resendVerification: (email: string) =>
+    request<{ message: string }>("/auth/resend-verification", json("POST", { email })),
+
+  deleteAccount: (password: string, code?: string) =>
+    request<void>(
+      "/auth/delete-account",
+      json("POST", code ? { password, code } : { password }),
+    ),
 
   /** Returns a fresh token: changing the password signs out every other device. */
   changePassword: (currentPassword: string, newPassword: string) =>
