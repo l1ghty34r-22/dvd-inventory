@@ -41,6 +41,10 @@ class User(Base):
     # A few lines about yourself, shown on your profile.
     bio: Mapped[str | None] = mapped_column(Text)
 
+    # Wrong passwords / two-factor codes in a row, and when a lock from too many of them ends.
+    failed_logins: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
     items: Mapped[list["InventoryItem"]] = relationship(
         back_populates="owner", cascade="all, delete-orphan"
     )

@@ -8,12 +8,12 @@ from datetime import UTC, datetime, timedelta
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, status
 from sqlalchemy import select, update
 
-from app import emails, mailer
+from app import emails, lockout, mailer
 from app.config import settings
 from app.deps import DbSession
 from app.models import PasswordReset, User
 from app.schemas import ForgotPassword, ResetPassword
-from app.security import hash_password
+from app.security import hash_password, verify_password
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 log = logging.getLogger("neverdisc.reset")
@@ -106,7 +106,16 @@ def reset_password(payload: ResetPassword, db: DbSession) -> dict[str, str]:
     if user is None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "This reset link is no longer valid.")
 
+    if verify_password(payload.new_password, user.password_hash):
+        # The link stays usable, so they can simply pick a different one.
+        raise HTTPException(
+            422,
+            "Your new password can't be the same as your current one.",
+        )
+
     user.password_hash = hash_password(payload.new_password)
+    # Proving they own the email unlocks an account locked by wrong guesses.
+    lockout.clear(user)
     # Sign out every device that was logged in.
     user.token_version = (user.token_version or 0) + 1
     # This link, and any other unused ones for the account, stop working.

@@ -214,10 +214,12 @@ function PasswordSettings() {
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   const mismatch = confirm.length > 0 && confirm !== next;
+  // Caught here before sending; the server checks it too.
+  const sameAsCurrent = next.length > 0 && next === current;
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    if (next !== confirm) return;
+    if (next !== confirm || sameAsCurrent) return;
     setBusy(true);
     setError(null);
     setDone(false);
@@ -285,7 +287,10 @@ function PasswordSettings() {
             aria-invalid={mismatch}
           />
         </label>
-        {mismatch && <p className="error hint">The new passwords don't match yet.</p>}
+        {sameAsCurrent && (
+          <p className="error hint">Your new password can&apos;t be the same as your current one.</p>
+        )}
+        {mismatch && <p className="error hint">The new passwords don&apos;t match yet.</p>}
         {error && <p className="error">{error}</p>}
         {done && (
           <p className="confirm">Password changed. You've been logged out on your other devices.</p>

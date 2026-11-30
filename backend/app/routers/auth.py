@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import select
 
-from app import two_factor
+from app import lockout, two_factor
 from app.deps import CurrentUser, DbSession
 from app.models import User
 from app.schemas import (
@@ -25,6 +25,7 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 # The log-in page looks for this exact message to show the code box.
 TWO_FACTOR_REQUIRED = "Two-factor code required"
+SAME_PASSWORD = "Your new password can't be the same as your current one."
 
 
 def _check_password(user: User, password: str) -> None:
@@ -75,19 +76,30 @@ def login(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="No account found for that email",
         )
+    lockout.check_not_locked(user)
     if not verify_password(form.password, user.password_hash):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Incorrect password",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+        _fail(user, db, "Incorrect password")
     if user.totp_enabled:
         if not otp:
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, TWO_FACTOR_REQUIRED)
         if not _use_second_factor(user, otp):
-            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Incorrect two-factor code")
-        db.commit()
+            _fail(user, db, "Incorrect two-factor code")
+    lockout.clear(user)
+    db.commit()
     return Token(access_token=create_access_token(user.id, user.token_version or 0))
+
+
+def _fail(user: User, db, message: str) -> None:
+    """Count a wrong password or code, then refuse (with the lock message if it just locked)."""
+    locked = lockout.record_failure(user)
+    db.commit()
+    if locked is not None:
+        raise locked
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail=message,
+        headers={"WWW-Authenticate": "Bearer"},
+    )
 
 
 @router.get("/me", response_model=UserOut)
@@ -113,6 +125,8 @@ def change_email(payload: EmailChange, user: CurrentUser, db: DbSession) -> User
 def change_password(payload: PasswordChange, user: CurrentUser, db: DbSession) -> Token:
     """Change the password and sign out every other device. Returns a fresh token for this one."""
     _check_password(user, payload.current_password)
+    if verify_password(payload.new_password, user.password_hash):
+        raise HTTPException(422, SAME_PASSWORD)
     user.password_hash = hash_password(payload.new_password)
     user.token_version = (user.token_version or 0) + 1
     db.commit()

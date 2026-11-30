@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 
-import { api } from "../api";
+import { api, ApiError } from "../api";
 import { useAuth } from "../auth";
 import { Link } from "../router";
 
@@ -14,6 +14,7 @@ export function ResetPasswordPage() {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [linkProblem, setLinkProblem] = useState(false);
   const mismatch = confirm.length > 0 && confirm !== password;
 
   async function handleSubmit(event: FormEvent) {
@@ -28,6 +29,8 @@ export function ResetPasswordPage() {
       setDone(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong. Try again.");
+      // Only an expired or used link needs a new one; other errors can be fixed on this page.
+      setLinkProblem(err instanceof ApiError && err.status === 400);
     } finally {
       setBusy(false);
     }
@@ -84,7 +87,7 @@ export function ResetPasswordPage() {
               />
             </label>
             {mismatch && <p className="error hint">The passwords don&apos;t match yet.</p>}
-            {error && (
+            {error && linkProblem && (
               <div className="auth-notice" role="alert">
                 <p>{error}</p>
                 <Link to="/forgot-password" className="button secondary">
@@ -92,6 +95,8 @@ export function ResetPasswordPage() {
                 </Link>
               </div>
             )}
+            {/* e.g. "can't be the same as your current one": the link still works. */}
+            {error && !linkProblem && <p className="error">{error}</p>}
             <button type="submit" className="button primary" disabled={busy}>
               {busy ? "Saving…" : "Save new password"}
             </button>

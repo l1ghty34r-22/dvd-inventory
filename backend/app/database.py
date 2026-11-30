@@ -54,6 +54,8 @@ def upgrade_schema(bind: Engine) -> None:
                 "totp_last_step": "INTEGER",
                 "recovery_codes": "JSON",
                 "bio": "TEXT",
+                "failed_logins": "INTEGER NOT NULL DEFAULT 0",
+                "locked_until": "TIMESTAMP WITH TIME ZONE",
             }
             for name, definition in new_columns.items():
                 if name not in columns:
