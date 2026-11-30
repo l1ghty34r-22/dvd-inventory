@@ -2283,3 +2283,43 @@ textarea {
 .auth-card .auth-switch {
   margin-top: 1.25rem;
 }
+
+/* Privacy policy */
+
+.legal {
+  flex: 1;
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 1.5rem 1.25rem 4rem;
+  line-height: 1.6;
+}
+
+.legal h1 {
+  margin: 0.75rem 0 0.25rem;
+}
+
+.legal h2 {
+  margin: 2rem 0 0.6rem;
+  font-size: 1.2rem;
+}
+
+.legal > p {
+  margin-top: 0.9rem;
+}
+
+.legal ul {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.6rem 0 0;
+  padding-left: 1.25rem;
+}
+
+.footnote a {
+  color: inherit;
+}
+
+.signup-privacy {
+  margin-bottom: 0.75rem;
+  text-align: center;
+}

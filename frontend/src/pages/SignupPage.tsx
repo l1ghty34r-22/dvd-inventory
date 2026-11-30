@@ -105,6 +105,9 @@ export function SignupPage() {
             </button>
           </form>
 
+          <p className="muted small-note signup-privacy">
+            By creating an account you agree to the <Link to="/privacy">privacy policy</Link>.
+          </p>
           <p className="auth-switch">
             Already have an account? <Link to="/login">Log in</Link>
           </p>

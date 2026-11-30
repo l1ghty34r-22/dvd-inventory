@@ -58,7 +58,7 @@ export function HomePage() {
 
       <footer className="footnote">
         Film and TV details and covers come from TMDB. This product uses the TMDB API but is not
-        endorsed or certified by TMDB.
+        endorsed or certified by TMDB. <Link to="/privacy">Privacy policy</Link>
       </footer>
     </main>
   );
