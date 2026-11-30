@@ -67,19 +67,36 @@ device.
 ### Forgot password (email)
 
 **Forgot password?** on the log-in page emails a link that works once, for 1 hour; using it
-signs out every device. Emails go out over SMTP, so any provider works: Gmail or Outlook (with
-an app password), Brevo, Resend, SendGrid, Mailgun... Set these on the server:
+signs out every device. Set `APP_URL` (the site's address, used in the link) and `MAIL_FROM`
+(the sender, e.g. `NeverDisc <you@gmail.com>`), plus **one** way of sending:
 
-| Variable | Example |
+| Variable | When to use it |
 | --- | --- |
-| `APP_URL` | `https://your-site.onrender.com` (the site's address, used in the link) |
-| `SMTP_HOST` | `smtp.gmail.com`, `smtp-relay.brevo.com`, `smtp.resend.com`... |
-| `SMTP_PORT` | `587` (STARTTLS) or `465` (SSL) |
-| `SMTP_USERNAME` / `SMTP_PASSWORD` | from your provider (for Gmail, an app password) |
-| `MAIL_FROM` | `NeverDisc <no-reply@yourdomain.com>` |
+| `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN` | **Recommended without your own domain.** Sends as your Gmail through Google's API (HTTPS, works on Render's free plan, passes Gmail's checks). Set up below. |
+| `BREVO_API_KEY` | Brevo's web API. Free for 300 emails a day, but needs your own domain (Brevo can't send as `@gmail.com`). |
+| `RESEND_API_KEY` | Resend's web API; needs your own domain verified in Resend. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` | Plain SMTP (e.g. Gmail with an app password). Only where the host allows outgoing mail ports: **Render's free plan blocks them** ("Network is unreachable"). |
 
-Without `SMTP_HOST`, development prints the email (with the link) in the backend's log instead;
-production refuses the request until email is set up.
+Without any of them, development prints the email (with the link) in the backend's log;
+production refuses the request until email is set up. If an email doesn't arrive, the server
+log says why (look for "Could not send the password reset email").
+
+#### Sending as your Gmail (Gmail API)
+
+1. In [Google Cloud Console](https://console.cloud.google.com/) create a project, open
+   **APIs & Services > Library**, find **Gmail API** and click **Enable**.
+2. Open **Google Auth Platform** (the OAuth consent screen): **Get started**, app name
+   `NeverDisc`, your Gmail as support and contact email, audience **External**.
+3. In **Audience**, click **Publish app** (so the token doesn't expire after 7 days).
+4. In **Clients**, **Create client**, type **Desktop app**, and copy the Client ID and secret.
+5. On your computer: `cd backend` then `.venv\Scripts\python scripts\gmail_token.py`. Paste the
+   ID and secret, approve in the browser (on "Google hasn't verified this app" click
+   **Advanced > Go to NeverDisc**), and it prints the three `GMAIL_*` values and can send you a
+   test email.
+6. Put `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN` and
+   `MAIL_FROM=NeverDisc <your@gmail.com>` on the server.
+
+The token can only send email. Changing your Google password revokes it; run the script again.
 
 ## Run without Docker
 
@@ -116,7 +133,7 @@ the API, so the whole app runs as a single web service.
 | `DATABASE_URL` | the PostgreSQL connection string |
 | `SECRET_KEY` | a long random string |
 | `TMDB_API_KEY` | your TMDB key |
-| `APP_URL`, `SMTP_*`, `MAIL_FROM` | for forgot-password emails (see above) |
+| `APP_URL`, `MAIL_FROM`, `BREVO_API_KEY` | for forgot-password emails (see above) |
 | `UPCITEMDB_USER_KEY` | optional, a paid UPCitemdb key for more barcode lookups |
 
 The app refuses to start in production without a real `SECRET_KEY`. Health check path:

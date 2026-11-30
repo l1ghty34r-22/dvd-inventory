@@ -67,3 +67,65 @@ def test_without_smtp_dev_prints_and_production_refuses(monkeypatch, capsys):
     monkeypatch.setattr(settings, "app_env", "production")
     with pytest.raises(mailer.MailNotConfiguredError):
         mailer.send_email("you@example.com", "Hi", "the link")
+
+
+class FakeResponse:
+    def __init__(self, status_code=201, text="{}"):
+        self.status_code, self.text = status_code, text
+
+    @property
+    def is_error(self):
+        return self.status_code >= 400
+
+
+@pytest.fixture
+def web_api(monkeypatch):
+    calls = []
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        calls.append({"url": url, "headers": headers, "json": json})
+        return calls_response[0]
+
+    calls_response = [FakeResponse()]
+    monkeypatch.setattr(mailer.httpx, "post", fake_post)
+    monkeypatch.setattr(settings, "smtp_host", "smtp.gmail.com")  # web APIs win over SMTP
+    monkeypatch.setattr(settings, "mail_from", "NeverDisc <me@gmail.com>")
+    return calls, calls_response
+
+
+def test_brevo_api(web_api, monkeypatch):
+    calls, _ = web_api
+    monkeypatch.setattr(settings, "brevo_api_key", "xkeysib-test")
+    assert mailer.method() == "brevo"
+    mailer.send_email("you@example.com", "Reset", "plain", "<p>html</p>")
+    (call,) = calls
+    assert call["url"] == mailer.BREVO_URL
+    assert call["headers"]["api-key"] == "xkeysib-test"
+    assert call["json"] == {
+        "sender": {"name": "NeverDisc", "email": "me@gmail.com"},
+        "to": [{"email": "you@example.com"}],
+        "subject": "Reset",
+        "textContent": "plain",
+        "htmlContent": "<p>html</p>",
+    }
+
+
+def test_resend_api(web_api, monkeypatch):
+    calls, _ = web_api
+    monkeypatch.setattr(settings, "brevo_api_key", "")
+    monkeypatch.setattr(settings, "resend_api_key", "re_test")
+    assert mailer.method() == "resend"
+    mailer.send_email("you@example.com", "Reset", "plain")
+    (call,) = calls
+    assert call["url"] == mailer.RESEND_URL
+    assert call["headers"]["Authorization"] == "Bearer re_test"
+    assert call["json"]["from"] == "NeverDisc <me@gmail.com>"
+    assert call["json"]["to"] == ["you@example.com"]
+
+
+def test_web_api_error_is_reported(web_api, monkeypatch):
+    _, response = web_api
+    monkeypatch.setattr(settings, "brevo_api_key", "bad-key")
+    response[0] = FakeResponse(401, '{"message":"Key not found"}')
+    with pytest.raises(mailer.MailSendError, match="401.*Key not found"):
+        mailer.send_email("you@example.com", "Reset", "plain")

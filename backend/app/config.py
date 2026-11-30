@@ -20,7 +20,15 @@ class Settings(BaseSettings):
     # The site's public address, used in links inside emails (password reset), e.g.
     # https://neverdisc.onrender.com. Required in production so links can't be pointed elsewhere.
     app_url: str = ""
-    # Outgoing email (SMTP). Leave smtp_host empty to print emails to the log instead.
+    # Outgoing email: one of the Gmail API (the three gmail_* values; get the refresh token with
+    # scripts/gmail_token.py), brevo_api_key or resend_api_key (all over HTTPS, so they work
+    # where mail ports are blocked, e.g. Render's free plan), or smtp_host. None: emails go to
+    # the log in development. See app/mailer.py for which wins.
+    gmail_client_id: str = ""
+    gmail_client_secret: str = ""
+    gmail_refresh_token: str = ""
+    brevo_api_key: str = ""
+    resend_api_key: str = ""
     smtp_host: str = ""
     smtp_port: int = 587
     smtp_username: str = ""
