@@ -1,15 +1,39 @@
 # NeverDisc
 
-Keep track of your DVD collection. Add films and TV shows by searching or scanning their barcode,
-see them on a shelf, click any case for the story and cast, and see stats on what you own.
+Keep track of the DVDs, Blu-rays and 4K discs you own. Add films and TV shows by searching or
+scanning the barcode, see them on a shelf, click any case for the story and cast, and see what
+your collection says about you.
 
-**Pages:** a home page explaining the app, separate log-in and sign-up pages, and a dashboard with two tabs:
-*My collection* (headline stats, search, add, and the shelf) and *Profile* (films vs. shows,
-genres, decades, hours of film, and every title you own), and a **Settings** page (from the
-account menu) to add a profile picture and bio, change your email or password, and turn on
-two-factor authentication.
+**Stack:** FastAPI, SQLAlchemy, PostgreSQL, React, TypeScript, Vite, TanStack Query, Docker,
+GitHub Actions.
 
-**Stack:** FastAPI, SQLAlchemy, PostgreSQL, React, TypeScript, Vite, TanStack Query, Docker, GitHub Actions.
+## What's in it
+
+- **Home page** explaining the app, with separate **Log in** and **Create account** pages.
+- **Collection:** your discs on a shelf, searchable by title or barcode. Click a case for the
+  poster (with a DVD / Blu-ray / 4K ribbon), story, cast, and **Your copy** (format, where it
+  is, condition), which save as you change them. The bin removes a disc.
+- **Add a DVD:** search films and TV shows, or tap the barcode button to scan the case. Pick
+  the format (DVD, Blu-ray, 4K Ultra HD) as you add; a title's page also takes condition and
+  shelf. Everything added shows on the right, with Undo.
+- **Profile:** your picture and bio, and stats: discs, films vs. shows, hours of film, added
+  this month, genres, decades, formats, and every title you own.
+- **Settings** (account menu, top right): picture and bio, email, password, two-factor
+  authentication, and Delete account.
+- **Privacy policy** at `/privacy`.
+
+### Accounts and security
+
+- New accounts **confirm their email** with a link before they can log in. Changing your email
+  sends the link to the new address; it only changes once that's clicked.
+- **Forgot password?** emails a one-time link (1 hour). Resetting signs out every device.
+- **Two-factor authentication** with any authenticator app (Google Authenticator, Microsoft
+  Authenticator, 1Password, Authy...), plus 8 one-time recovery codes.
+- **5 wrong passwords or codes in a row lock the account for 15 minutes.** A reset by email
+  unlocks it.
+- A new password can't be the same as the current one. Changing it signs out other devices.
+- **Delete account** removes the account and everything in it.
+- Passwords are bcrypt-hashed; email links and recovery codes are stored only as hashes.
 
 ## Run it
 
@@ -22,94 +46,14 @@ docker compose up --build
 - App: http://localhost:5173
 - API docs (Swagger): http://localhost:8000/docs
 
-### Film and TV search
-
-Searching for films and TV shows (with covers, genres and runtime) needs a free API key from
-[TMDB](https://www.themoviedb.org/settings/api). Copy `.env.example` to `.env` in this folder,
-paste the key in, and restart:
-
-```
-TMDB_API_KEY=your-key
-```
-
-Without a key the app still works; you type titles in by hand.
-
-### Barcode scanning
-
-Tap **Scan barcode** on My collection (or in the Add dialog) and point the camera at a disc's
-barcode, or type the number in (a USB barcode scanner also works there). The app looks the code
-up on [UPCitemdb](https://www.upcitemdb.com/), cleans the product name ("Fury (DVD, 2015)"
-becomes "Fury"), picks the most likely title from TMDB (exact title, a year near the one on the
-product, TV if the name mentions a season) and opens that title's page: story, cast, and
-**Add to my collection**. If it guessed wrong, **Not this one?** lists the other matches. The
-barcode is saved with the disc, so scanning it again shows that you already own it.
-
-Each disc also records its **format**: DVD, Blu-ray, or 4K Ultra HD Blu-ray, picked in the
-Add dialog's "Your copy" panel (pre-selected when the product name says "Blu-ray" or "4K").
-Blu-ray and 4K cases get a coloured band on the shelf, and the profile counts discs per format.
-
-Product names are cached, so each barcode is looked up once. If the lookup service is
-unavailable, you type the title instead and the barcode is still saved.
-
-- Browsers only allow the camera on HTTPS pages or on `localhost`. To scan with a phone against
-  your dev machine, use the deployed site or an HTTPS tunnel.
-- UPCitemdb's free tier needs no key and allows about 100 lookups a day (and a few per minute).
-  For more, set `UPCITEMDB_USER_KEY` to a paid key.
-
-### Two-factor authentication
-
-In Settings, **Set up two-factor** shows a QR code for any authenticator app (Google
-Authenticator, Microsoft Authenticator, 1Password, Authy...). After you confirm a code, logging
-in asks for the 6-digit code after your password. You also get 8 one-time recovery codes for
-when the phone is lost. Codes can't be reused, and changing your password signs out every other
-device.
-
-### Forgot password (email)
-
-**Forgot password?** on the log-in page emails a link that works once, for 1 hour; using it
-signs out every device. Set `APP_URL` (the site's address, used in the link) and `MAIL_FROM`
-(the sender, e.g. `NeverDisc <you@gmail.com>`), plus **one** way of sending:
-
-| Variable | When to use it |
-| --- | --- |
-| `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN` | **Recommended without your own domain.** Sends as your Gmail through Google's API (HTTPS, works on Render's free plan, passes Gmail's checks). Set up below. |
-| `BREVO_API_KEY` | Brevo's web API. Free for 300 emails a day, but needs your own domain (Brevo can't send as `@gmail.com`). |
-| `RESEND_API_KEY` | Resend's web API; needs your own domain verified in Resend. |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` | Plain SMTP (e.g. Gmail with an app password). Only where the host allows outgoing mail ports: **Render's free plan blocks them** ("Network is unreachable"). |
-
-Without any of them, development prints the email (with the link) in the backend's log;
-production refuses the request until email is set up. If an email doesn't arrive, the server
-log says why (look for "Could not send the password reset email").
-
-#### Sending as your Gmail (Gmail API)
-
-1. In [Google Cloud Console](https://console.cloud.google.com/) create a project, open
-   **APIs & Services > Library**, find **Gmail API** and click **Enable**.
-2. Open **Google Auth Platform** (the OAuth consent screen): **Get started**, app name
-   `NeverDisc`, your Gmail as support and contact email, audience **External**.
-3. In **Audience**, click **Publish app** (so the token doesn't expire after 7 days).
-4. In **Clients**, **Create client**, type **Desktop app**, and copy the Client ID and secret.
-5. On your computer: `cd backend` then `.venv\Scripts\python scripts\gmail_token.py`. Paste the
-   ID and secret, approve in the browser (on "Google hasn't verified this app" click
-   **Advanced > Go to NeverDisc**), and it prints the three `GMAIL_*` values and can send you a
-   test email.
-6. Put `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN` and
-   `MAIL_FROM=NeverDisc <your@gmail.com>` on the server.
-
-The token can only send email. Changing your Google password revokes it; run the script again.
-
-## Run without Docker
-
-Backend (uses a local SQLite file by default):
+Without Docker, the backend uses a local SQLite file:
 
 ```bash
 cd backend
-python -m venv .venv && source .venv/bin/activate
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements-dev.txt
 uvicorn app.main:app --reload
 ```
-
-Frontend:
 
 ```bash
 cd frontend
@@ -117,27 +61,80 @@ npm install
 npm run dev
 ```
 
+In development, emails (confirmation, password reset) aren't sent: they're printed in the
+backend's log, link included.
+
+## Settings
+
+Copy `.env.example` to `.env` (never commit the real one) and fill in what you need.
+
+| Variable | What it's for |
+| --- | --- |
+| `TMDB_API_KEY` | Film and TV search, covers, cast. Free from [TMDB](https://www.themoviedb.org/settings/api). Without it you type titles in by hand. |
+| `SECRET_KEY` | Signs logins. A long random string; the app won't start in production without one. |
+| `DATABASE_URL` | PostgreSQL in production. Defaults to a local SQLite file. |
+| `APP_URL` | The site's public address, used in email links, e.g. `https://dvd-inventory.onrender.com`. Required in production. |
+| `MAIL_FROM` | Who emails are from, e.g. `NeverDisc <you@gmail.com>`. |
+| `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN` | Send email as your Gmail through Google's API (see below). |
+| `UPCITEMDB_USER_KEY` | Optional paid key for more barcode lookups. |
+
+### Sending email
+
+Production needs one way of sending email, or sign-up and password reset are refused. They're
+tried in this order:
+
+| Variables | When to use it |
+| --- | --- |
+| `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN` | **Recommended without your own domain.** HTTPS, so it works on Render's free plan, and Google signs the mail so it passes Gmail's checks. |
+| `BREVO_API_KEY` | Brevo's web API. Needs your own domain (it can't send as `@gmail.com`). |
+| `RESEND_API_KEY` | Resend's web API. Needs your own domain. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` | Plain SMTP. Not on Render's free plan, which blocks mail ports ("Network is unreachable"). |
+
+If an email doesn't arrive, the server log says why: look for "Could not send the password
+reset email" or "Could not send the email confirmation".
+
+#### Setting up the Gmail API
+
+1. In [Google Cloud Console](https://console.cloud.google.com/) create a project, open
+   **APIs & Services > Library**, find **Gmail API** and click **Enable**.
+2. Open **Google Auth Platform**: **Get started**, app name `NeverDisc`, your Gmail as support
+   and contact email, audience **External**.
+3. In **Branding**, set the home page to your site and the privacy policy to `<site>/privacy`.
+4. In **Audience**, click **Publish app** (in "Testing" the token stops working after 7 days).
+5. In **Clients**, **Create client**, type **Desktop app**, and copy the Client ID and secret.
+6. On your computer: `cd backend` then `.venv\Scripts\python scripts\gmail_token.py`. Paste the
+   ID and secret and approve in the browser (on "Google hasn't verified this app" click
+   **Advanced > Go to NeverDisc**). It prints the three `GMAIL_*` values and can send a test
+   email.
+7. Put those three values on the server.
+
+The token can only send email. Changing your Google password revokes it: run the script again.
+
+### Barcode scanning
+
+The app looks the code up on [UPCitemdb](https://www.upcitemdb.com/), cleans the product name
+("Fury (DVD, 2015)" becomes "Fury"), and opens the most likely TMDB title (exact title, a year
+near the one on the product, TV if it mentions a season), with **Not this one?** for the
+others. The product's format ("Blu-ray", "4K") is pre-selected. The barcode is saved with the
+disc, so scanning it again shows you already own it; product names are cached.
+
+- Browsers only allow the camera on HTTPS pages or `localhost`.
+- UPCitemdb's free tier allows about 100 lookups a day per server address (shared on cloud
+  hosts). When it's used up, you type the title and the barcode is still saved.
+
 ## Deploy
 
-The `Dockerfile` in this folder builds one production image that serves both the frontend and
-the API, so the whole app runs as a single web service.
+The root `Dockerfile` builds one image that serves both the frontend and the API.
 
-1. Create a free PostgreSQL database (for example on [Neon](https://neon.com)) and copy its
+1. Create a PostgreSQL database (for example on [Neon](https://neon.com)) and copy its
    connection string.
 2. Create a web service from this repository on a Docker host (for example
-   [Render](https://render.com)), using the root `Dockerfile`.
-3. Set these environment variables on the service:
+   [Render](https://render.com)) using the root `Dockerfile`.
+3. Set `DATABASE_URL`, `SECRET_KEY`, `TMDB_API_KEY`, `APP_URL`, `MAIL_FROM` and a way of sending
+   email (see above). Health check path: `/api/health`.
 
-| Variable | Value |
-| --- | --- |
-| `DATABASE_URL` | the PostgreSQL connection string |
-| `SECRET_KEY` | a long random string |
-| `TMDB_API_KEY` | your TMDB key |
-| `APP_URL`, `MAIL_FROM`, `BREVO_API_KEY` | for forgot-password emails (see above) |
-| `UPCITEMDB_USER_KEY` | optional, a paid UPCitemdb key for more barcode lookups |
-
-The app refuses to start in production without a real `SECRET_KEY`. Health check path:
-`/api/health`.
+On startup the app creates missing tables and adds any new columns to an existing database, so
+deploys need no manual migration.
 
 ## Tests and lint
 
@@ -152,79 +149,97 @@ cd frontend
 npm run build   # type-checks, then builds
 ```
 
+GitHub Actions runs both on every push.
+
 ## Project layout
 
 ```
 backend/
   app/
-    main.py          app setup, CORS, routers, serves the built frontend
-    config.py        settings from environment variables
-    database.py      engine and session
-    models.py        User, Movie, InventoryItem
-    schemas.py       request and response shapes
-    security.py      password hashing, JWT
-    two_factor.py    authenticator codes (TOTP), QR code, recovery codes
-    mailer.py        sending email over SMTP
-    deps.py          current-user dependency
-    tmdb.py          TMDB API client (films and TV)
-    barcodes.py      barcode checks, UPCitemdb lookup, product-name cleaning
-    routers/         auth, inventory (with stats), movies (TMDB search, barcode lookup),
-                     profile (bio, picture), password_reset
-  tests/             pytest, runs on in-memory SQLite
+    main.py            app setup, routers, serves the built frontend
+    config.py          settings from environment variables
+    database.py        engine, session, and the startup schema upgrade
+    models.py          User, Movie, InventoryItem, Avatar, PasswordReset, EmailVerification, ...
+    schemas.py         request and response shapes
+    deps.py            current-user dependency
+    security.py        password hashing, JWT
+    lockout.py         locking an account after repeated wrong attempts
+    two_factor.py      authenticator codes (TOTP), QR code, recovery codes
+    links.py           one-time email links: hashing, expiry, the site address
+    emails.py          the emails NeverDisc sends (HTML and plain text)
+    mailer.py          sending email: Gmail API, Brevo, Resend or SMTP
+    tmdb.py            TMDB client (films and TV)
+    barcodes.py        barcode checks, UPCitemdb lookup, product-name cleaning
+    routers/
+      auth.py          sign-up, log-in, me, change email and password, two-factor
+      account.py       email confirmation, delete account
+      password_reset.py
+      profile.py       bio and profile picture
+      inventory.py     your discs, stats, profile breakdown
+      movies.py        TMDB search, barcode lookup, title pages
+  scripts/
+    gmail_token.py     one-time helper to get the Gmail API token
+  tests/               pytest, on in-memory SQLite
 frontend/
+  public/              favicon (sparkle), Collection disc icon, email logo
   src/
-    api.ts           typed API client
-    auth.tsx         login state
-    router.tsx       tiny history-based router (no dependency)
-    pages/           HomePage, LoginPage, SignupPage, ForgotPasswordPage, ResetPasswordPage,
-                     SettingsPage, DashboardPage,
-                     CollectionTab, ProfileTab
-    components/      SiteHeader, AddDvdDialog, BarcodeScanner, DvdCase, TitleDetailsDialog,
-                     StatTiles, BarList
+    api.ts             typed API client
+    auth.tsx           login state
+    router.tsx         small history-based router (no dependency)
+    imageResize.ts     crops and shrinks profile pictures before upload
+    pages/             Home, Login, Signup, ForgotPassword, ResetPassword, VerifyEmail,
+                       Privacy, Dashboard (CollectionTab, ProfileTab), Settings
+    components/        SiteHeader, AccountMenu, AddDvdDialog, BarcodeScanner, DvdCase,
+                       TitleDetailsDialog, TitleInfo, Avatar, StatTiles, BarList, ...
+    index.css          imports the style files below, in order
+    styles/            base, layout, home, auth, collection, add-dialog, details, settings
 ```
 
 ## API
 
 | Method | Path | What it does |
 | --- | --- | --- |
-| POST | `/api/auth/register` | Create an account |
-| POST | `/api/auth/login` | Get a JWT (OAuth2 password form, plus `otp` when two-factor is on) |
-| GET | `/api/auth/me` | Current user (with `two_factor_enabled`) |
+| POST | `/api/auth/register` | Create an account and email a confirmation link |
+| POST | `/api/auth/verify-email` | Confirm an email from its link; returns a login token |
+| POST | `/api/auth/resend-verification` | Send a new confirmation link (same answer for any email) |
+| POST | `/api/auth/login` | Log in (OAuth2 password form, plus `otp` when two-factor is on) |
+| GET | `/api/auth/me` | Current user |
 | POST | `/api/auth/forgot-password` | Email a one-time reset link (same answer for any email) |
 | POST | `/api/auth/reset-password` | Set a new password with the link's token |
-| PATCH | `/api/auth/profile` | Set your bio (up to 300 characters) |
-| PUT | `/api/auth/avatar` | Upload a profile picture (JPEG, PNG, WebP or GIF, 2 MB max) |
-| DELETE | `/api/auth/avatar` | Remove your profile picture |
-| GET | `/api/avatars/{key}` | A profile picture (random, unguessable key; cached) |
-| POST | `/api/auth/email` | Change email (needs the password) |
+| POST | `/api/auth/email` | Change email: sends a link to the new address (needs the password) |
 | POST | `/api/auth/password` | Change password; signs out other devices, returns a new token |
 | POST | `/api/auth/2fa/setup` | Start two-factor set-up: secret and QR code (needs the password) |
 | POST | `/api/auth/2fa/enable` | Confirm with a code; returns the recovery codes once |
 | POST | `/api/auth/2fa/disable` | Turn two-factor off (password and a code) |
-| GET | `/api/inventory` | Your DVDs, with `q` (title or barcode), `limit`, `offset` |
-| GET | `/api/inventory/stats` | Totals (films, TV shows), top genre, oldest and newest |
-| GET | `/api/inventory/profile` | Full breakdown: genres, decades, hours of film, every title |
-| GET | `/api/inventory/{id}` | One disc, with description, cast and crew from TMDB |
-| POST | `/api/inventory` | Add a DVD (send `tmdb_id` and `media_type` to fill details from TMDB, optional `barcode`) |
-| PATCH | `/api/inventory/{id}` | Update condition, location, notes |
-| DELETE | `/api/inventory/{id}` | Remove a DVD |
-| GET | `/api/movies/search?q=` | Search TMDB films and TV shows (needs `TMDB_API_KEY`) |
+| POST | `/api/auth/delete-account` | Delete the account and everything in it (password, and a code if 2FA is on) |
+| PATCH | `/api/auth/profile` | Set your bio (up to 300 characters) |
+| PUT | `/api/auth/avatar` | Upload a profile picture (JPEG, PNG, WebP or GIF, 2 MB max) |
+| DELETE | `/api/auth/avatar` | Remove your profile picture |
+| GET | `/api/avatars/{key}` | A profile picture (random, unguessable key; cached) |
+| GET | `/api/inventory` | Your discs, with `q` (title or barcode), `limit`, `offset` |
+| GET | `/api/inventory/stats` | Totals, films and TV shows, added this month |
+| GET | `/api/inventory/profile` | Full breakdown: genres, decades, formats, hours of film, every title |
+| GET | `/api/inventory/{id}` | One disc, with story, cast and crew from TMDB |
+| POST | `/api/inventory` | Add a disc (`tmdb_id` and `media_type` fill the details from TMDB; optional `format`, `barcode`, `condition`, `location`) |
+| PATCH | `/api/inventory/{id}` | Update format, location, condition, notes |
+| DELETE | `/api/inventory/{id}` | Remove a disc |
+| GET | `/api/movies/search?q=` | Search TMDB films and TV shows |
 | GET | `/api/movies/barcode/{code}` | What a barcode is: your shelf first, then UPCitemdb, with the best TMDB match |
-| GET | `/api/movies/{media_type}/{tmdb_id}` | A title's page from TMDB (story, cast), and how many you own |
+| GET | `/api/movies/{media_type}/{tmdb_id}` | A title's page from TMDB, and how many you own |
 
 ## Roadmap
 
-- [x] Login and personal inventory
-- [x] Film search with covers, genres and runtime from TMDB
-- [x] TV shows alongside films
-- [x] Home screen: shelf of covers, collection summary, empty state
-- [x] Barcode scanning from the phone camera
-- [ ] Cover photo recognition with a vision model, as a fallback when there is no barcode
+- [x] Accounts: email confirmation, password reset, two-factor, account lock, delete account
+- [x] Films and TV shows from TMDB, with barcode scanning and DVD / Blu-ray / 4K formats
+- [x] Shelf, title details, profile stats, profile picture and bio
+- [x] Cloud deployment (single Docker image)
+- [ ] Export your collection (CSV)
+- [ ] Paging for shelves over 100 discs
+- [ ] Sort and filter the shelf
 - [ ] Alembic migrations
 - [ ] Frontend tests (Vitest)
-- [x] Cloud deployment (single Docker image)
 
 ## Credits
 
-Film and TV details and covers come from [TMDB](https://www.themoviedb.org/). This product uses the TMDB
-API but is not endorsed or certified by TMDB.
+Film and TV details and covers come from [TMDB](https://www.themoviedb.org/). This product uses
+the TMDB API but is not endorsed or certified by TMDB.

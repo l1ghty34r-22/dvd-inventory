@@ -111,12 +111,10 @@ interface Target {
 
 interface Props {
   open: boolean;
-  /** Open with the camera already on. */
-  startScanning?: boolean;
   onClose: () => void;
 }
 
-export function AddDvdDialog({ open, startScanning = false, onClose }: Props) {
+export function AddDvdDialog({ open, onClose }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -129,12 +127,12 @@ export function AddDvdDialog({ open, startScanning = false, onClose }: Props) {
   return (
     <dialog ref={ref} className="add-dialog" onClose={onClose} aria-labelledby="add-dialog-title">
       {/* Mounted only while open, so it starts fresh and the camera turns off on close. */}
-      {open && <AddDvdBody onClose={onClose} startScanning={startScanning} />}
+      {open && <AddDvdBody onClose={onClose} />}
     </dialog>
   );
 }
 
-function AddDvdBody({ onClose, startScanning }: { onClose: () => void; startScanning: boolean }) {
+function AddDvdBody({ onClose }: { onClose: () => void }) {
   const queryClient = useQueryClient();
   const [term, setTerm] = useState("");
   const [manual, setManual] = useState(false);
@@ -149,7 +147,7 @@ function AddDvdBody({ onClose, startScanning }: { onClose: () => void; startScan
   // The search result whose "+" was pressed: it shows the format buttons.
   const [pickingKey, setPickingKey] = useState<string | null>(null);
 
-  const [scanning, setScanning] = useState(startScanning);
+  const [scanning, setScanning] = useState(false);
   // The barcode that will be saved with the next title added.
   const [scan, setScan] = useState<BarcodeLookup | null>(null);
   // When set, the left side shows that title's page instead of the search.
@@ -366,7 +364,7 @@ function AddDvdBody({ onClose, startScanning }: { onClose: () => void; startScan
                       value={term}
                       onChange={(e) => setTerm(e.target.value)}
                       placeholder={showManual ? "Title" : "Search a title, or type a barcode"}
-                      autoFocus={!startScanning}
+                      autoFocus
                       autoComplete="off"
                     />
                     <button

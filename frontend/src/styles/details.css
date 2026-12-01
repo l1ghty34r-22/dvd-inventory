@@ -1,0 +1,266 @@
+/* A disc's details popup: poster, ribbon, story, cast, Your copy. */
+
+/* Title details */
+.details-dialog {
+  width: min(44rem, calc(100vw - 2rem));
+  padding: 0;
+}
+
+.details {
+  position: relative;
+  padding: 1.75rem;
+}
+
+.close-button {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  width: 2.25rem;
+  height: 2.25rem;
+  font-size: 1.5rem;
+  line-height: 1;
+  color: var(--muted);
+  background: var(--surface);
+  border-radius: 50%;
+}
+
+.close-button:hover {
+  color: var(--ink);
+  background: var(--surface-strong);
+}
+
+.details-top {
+  display: grid;
+  grid-template-columns: 140px 1fr;
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.details-heading {
+  display: grid;
+  gap: 0.6rem;
+  padding-right: 2rem;
+}
+
+.details-heading h2 {
+  font-size: 1.6rem;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chips li {
+  padding: 0.15rem 0.6rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+
+.tagline {
+  font-style: italic;
+  color: var(--muted);
+}
+
+/* Each section (Your copy, Story, Cast) is divided from the one above by a line. */
+.details-section {
+  margin-top: 1.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--line);
+}
+
+.details-section h3 {
+  margin-bottom: 0.6rem;
+  font-size: 0.8rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.cast {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 1rem 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cast li {
+  display: flex;
+  flex-direction: column;
+  font-size: 0.85rem;
+  line-height: 1.25;
+}
+
+.cast img,
+.cast-nophoto {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  margin-bottom: 0.4rem;
+  object-fit: cover;
+  background: var(--surface-strong);
+  border-radius: 6px;
+}
+
+.cast-nophoto {
+  display: grid;
+  place-items: center;
+  font-size: 1.6rem;
+  font-weight: 700;
+  color: var(--faint);
+}
+
+.details > p {
+  margin-top: 1.25rem;
+}
+
+/* The poster in a disc's details glows in its format's colour: blue for Blu-ray, black for 4K. */
+.details-cover.glow-bluray {
+  box-shadow: 0 0 0 3px #1458c8,
+    0 10px 34px 6px #1458c88c;
+}
+
+.details-cover.glow-uhd {
+  box-shadow: 0 0 0 3px #111,
+    0 10px 34px 6px #000000a6;
+}
+
+/* Format ribbon across the poster's top-left corner in a disc's details. */
+.format-ribbon {
+  position: absolute;
+  top: 16px;
+  left: -36px;
+  z-index: 3;
+  width: 130px;
+  padding: 0.22rem 0;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-align: center;
+  text-transform: uppercase;
+  transform: rotate(-45deg);
+  box-shadow: 0 2px 6px #0006;
+  pointer-events: none;
+}
+
+.ribbon-dvd {
+  color: #2b2d36;
+  background: linear-gradient(#f3f4f6, #c9ccd4);
+}
+
+.ribbon-bluray {
+  color: #fff;
+  background: linear-gradient(#2a74e8, #1458c8);
+}
+
+.ribbon-uhd {
+  color: #e8c35a;
+  background: linear-gradient(#2a2a2a, #050505);
+  border-top: 1px solid #c9a227;
+  border-bottom: 1px solid #c9a227;
+}
+
+/* Poster column in a disc's details: the poster, with Remove from shelf right under it. */
+.details-cover-col {
+  display: grid;
+  align-content: start;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+/* Your copy: live fields (they save themselves), the date added, and the bin. */
+.copy-fields {
+  display: grid;
+  grid-template-columns: minmax(9.5rem, 1fr) minmax(0, 1.4fr) minmax(8rem, 1fr) auto auto;
+  gap: 0.9rem;
+  align-items: end;
+}
+
+.copy-added {
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+.copy-added-label {
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.copy-added > span:last-child {
+  padding: 0.7rem 0;
+  font-size: 1rem;
+}
+
+.bin-button {
+  display: grid;
+  place-items: center;
+  width: 2.9rem;
+  height: 2.9rem;
+  color: var(--danger);
+  background: var(--bg);
+  border: 1px solid #f3c4bf;
+  border-radius: 8px;
+}
+
+.bin-button:hover {
+  background: var(--danger-soft);
+}
+
+.copy-status {
+  min-height: 1.25rem;
+  margin-top: 0.5rem;
+  font-size: 0.85rem;
+}
+
+/* Phones: Format and Condition side by side, Where it is full width, then Added and the bin.
+   (After the main .copy-fields rule, so it wins.) */
+@media (max-width: 560px) {
+  .details {
+    padding: 1.25rem;
+  }
+
+  .details-top {
+    grid-template-columns: 96px 1fr;
+    gap: 1rem;
+  }
+
+  .details-heading h2 {
+    font-size: 1.3rem;
+  }
+
+  .cast {
+    grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  }
+
+  .copy-fields {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .copy-fields > label:nth-child(2) {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+
+  .copy-fields > label:nth-child(3) {
+    order: 2;
+  }
+
+  .copy-added {
+    order: 4;
+  }
+
+  .copy-bin {
+    order: 5;
+    justify-self: end;
+  }
+}
