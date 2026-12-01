@@ -53,6 +53,8 @@ export interface MovieSearchResult {
   title: string;
   year: number | null;
   poster_url: string | null;
+  /** Copies already on your shelf (search and trending results). */
+  owned_count?: number;
 }
 
 export interface FilmRef {
@@ -336,6 +338,8 @@ export const api = {
 
   searchMovies: (q: string) =>
     request<MovieSearchResult[]>(`/movies/search?${new URLSearchParams({ q })}`),
+
+  trending: () => request<MovieSearchResult[]>("/movies/trending"),
 
   photoScanStatus: () => request<PhotoScanStatus>("/movies/photo-scan"),
 

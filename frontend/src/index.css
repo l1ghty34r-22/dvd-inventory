@@ -1,6 +1,6 @@
 /*
   NeverDisc styles, one file per area. Order matters: later files may refine earlier ones.
-  Look: clean and white. One indigo accent for actions, links and the chart bars.
+  Look: clean and white. One indigo accent for actions and links; warm wood for shelves.
 */
 @import "./styles/base.css";
 @import "./styles/layout.css";
@@ -8,5 +8,6 @@
 @import "./styles/auth.css";
 @import "./styles/collection.css";
 @import "./styles/add-dialog.css";
+@import "./styles/explore.css";
 @import "./styles/details.css";
 @import "./styles/settings.css";

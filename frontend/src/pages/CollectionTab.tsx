@@ -3,6 +3,8 @@ import { useState } from "react";
 
 import { api } from "../api";
 import { AddDvdDialog } from "../components/AddDvdDialog";
+import { ShelfIcon } from "../components/AppIcon";
+import { Link } from "../router";
 import { DvdCase } from "../components/DvdCase";
 import { TitleDetailsDialog } from "../components/TitleDetailsDialog";
 
@@ -30,7 +32,7 @@ export function CollectionTab() {
           <p className="muted">Click a case to see the story, cast and your copy's details.</p>
         </div>
         <button type="button" className="button primary" onClick={() => setAdding(true)}>
-          Add a DVD
+          <ShelfIcon /> Add to shelf
         </button>
       </div>
 
@@ -43,9 +45,16 @@ export function CollectionTab() {
             cover and all.
           </p>
           <div className="empty-actions">
-            <button type="button" className="button primary" onClick={() => setAdding(true)}>
-              Add your first DVD
+            <button
+              type="button"
+              className="button primary"
+              onClick={() => setAdding(true)}
+            >
+              <ShelfIcon /> Add to shelf
             </button>
+            <Link to="/dashboard/explore" className="button secondary">
+              Explore titles
+            </Link>
           </div>
         </section>
       ) : (

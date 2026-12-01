@@ -76,6 +76,7 @@ def fake_tmdb(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(tmdb, "get_details", get_details)
     monkeypatch.setattr(tmdb, "get_full", get_full)
     monkeypatch.setattr(tmdb, "search_titles", search_titles)
+    monkeypatch.setattr(tmdb, "trending_titles", lambda limit=20: list(FAKE_TMDB.values())[:limit])
 
 
 @pytest.fixture(autouse=True)

@@ -99,6 +99,8 @@ class MovieSearchResult(BaseModel):
     title: str
     year: int | None
     poster_url: str | None
+    # Copies already on your shelf (filled in for search and trending results).
+    owned_count: int = 0
 
 
 class InventoryItemCreate(BaseModel):

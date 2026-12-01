@@ -11,7 +11,11 @@ import { SignupPage } from "./pages/SignupPage";
 import { VerifyEmailPage } from "./pages/VerifyEmailPage";
 import { Redirect, usePath } from "./router";
 
-const TABS = { "/dashboard/collection": "collection", "/dashboard/profile": "profile" } as const;
+const TABS = {
+  "/dashboard/collection": "collection",
+  "/dashboard/explore": "explore",
+  "/dashboard/profile": "profile",
+} as const;
 
 function Page({ path }: { path: string }) {
   const { user } = useAuth();

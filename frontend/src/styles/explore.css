@@ -1,0 +1,471 @@
+/* The Explore page: search and trending on the left, a wooden bookcase filling up on the right. */
+
+.explore {
+  --wood: #9a6339;
+  --wood-dark: #74462a;
+  --wood-light: #c08a5a;
+  --wood-back: #f3e8d6;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 21rem;
+  align-items: start;
+  gap: 2.5rem;
+}
+
+.explore-main {
+  min-width: 0;
+}
+
+/* A big search box with the photo button beside it */
+.explore-search {
+  display: flex;
+  gap: 0.6rem;
+}
+
+.explore-search input {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0.85rem 1rem;
+  font-size: 1.05rem;
+  border-radius: 10px;
+}
+
+.explore-camera {
+  display: inline-flex;
+  gap: 0.45rem;
+  width: auto;
+  padding: 0 1rem;
+  font-weight: 600;
+  border-radius: 10px;
+}
+
+.explore-list-title {
+  margin: 1.75rem 0 1rem;
+  font-size: 1.1rem;
+}
+
+/* Results: a grid of covers, each with its own Add button */
+.explore-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: 1.75rem 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.explore-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.explore-cover {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  background: none;
+  border-radius: 5px;
+}
+
+.explore-cover:hover .case,
+.explore-cover:focus-visible .case {
+  transform: translateY(-5px);
+  box-shadow: 0 12px 22px #16172040;
+}
+
+.owned-badge {
+  position: absolute;
+  left: 0.45rem;
+  bottom: 0.45rem;
+  z-index: 3;
+  padding: 0.15rem 0.5rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #fff;
+  background: var(--confirm);
+  border-radius: 999px;
+  box-shadow: 0 2px 6px #0004;
+}
+
+.explore-card-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 0.9rem;
+  line-height: 1.3;
+}
+
+.explore-card-text strong {
+  overflow-wrap: anywhere;
+}
+
+.card-add {
+  align-self: flex-start;
+  padding: 0.4rem 0.85rem;
+  font-size: 0.88rem;
+}
+
+/* After Add: one button per format, small enough to fit under a cover */
+.card-formats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.card-formats .format-choice {
+  padding: 0.3rem 0.6rem;
+  font-size: 0.8rem;
+}
+
+.card-formats-cancel {
+  width: 1.7rem;
+  height: 1.7rem;
+  padding: 0;
+  font-size: 1.1rem;
+  line-height: 1;
+  color: var(--muted);
+  background: var(--surface);
+  border-radius: 50%;
+}
+
+/* Adding a title the search can't find */
+.by-hand {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7rem;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+  padding: 1rem;
+  background: var(--surface);
+  border-radius: var(--radius);
+}
+
+.by-hand-add {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+/* The right-hand panel: stays in view while the results scroll */
+.shelf-panel {
+  position: sticky;
+  top: 1rem;
+  display: grid;
+  gap: 1rem;
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+  padding: 1.25rem;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 8px 24px #1617200f;
+}
+
+.shelf-panel h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.shelf-panel h2 .shelf-icon {
+  color: var(--wood);
+}
+
+.shelf-panel-location {
+  font-size: 0.85rem;
+}
+
+/* The bookcase: a wooden frame, a light back panel, and planks the cases stand on */
+.bookcase {
+  padding: 0.75rem 0.75rem 0;
+  background: linear-gradient(180deg, #e9dbc3, var(--wood-back) 30%);
+  border: 0.6rem solid var(--wood);
+  border-bottom-width: 0.9rem;
+  border-radius: 6px;
+  box-shadow:
+    inset 0 6px 12px #0000002a,
+    0 6px 14px #1617201f;
+}
+
+.bookcase-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: end;
+  gap: 0.45rem;
+  min-height: 6.4rem;
+  margin-bottom: 1.35rem;
+  padding: 0 0.15rem;
+}
+
+/* The plank under each row, sticking into the frame on both sides */
+.bookcase-row::after {
+  content: "";
+  position: absolute;
+  left: -0.75rem;
+  right: -0.75rem;
+  bottom: -0.75rem;
+  height: 0.75rem;
+  background: linear-gradient(180deg, var(--wood-light), var(--wood) 55%, var(--wood-dark));
+  box-shadow: 0 4px 5px #00000030;
+}
+
+/* The bottom of the frame is the last shelf. */
+.bookcase-row:last-child {
+  margin-bottom: 0;
+}
+
+.bookcase-row:last-child::after {
+  display: none;
+}
+
+.bookcase-slot {
+  display: block;
+  min-width: 0;
+}
+
+.bookcase-slot .case {
+  border-radius: 2px 3px 3px 2px;
+  box-shadow: 2px 0 4px #0000004d;
+}
+
+.bookcase-slot .case-blank {
+  padding: 0.3rem;
+  font-size: 0.55rem;
+}
+
+.bookcase-slot .format-band {
+  padding-left: 0.3rem;
+  font-size: 0.42rem;
+  letter-spacing: 0.04em;
+}
+
+/* The disc just added slides onto the shelf. */
+.bookcase-slot.newest {
+  animation: onto-shelf 450ms ease-out;
+}
+
+@keyframes onto-shelf {
+  from {
+    opacity: 0;
+    transform: translateY(-1.5rem);
+  }
+}
+
+.bookcase-empty {
+  grid-column: 1 / -1;
+  align-self: center;
+  font-size: 0.85rem;
+  color: #8a6a4f;
+  text-align: center;
+}
+
+.bookcase-list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bookcase-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.45rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.bookcase-list-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 0.85rem;
+  line-height: 1.25;
+}
+
+.bookcase-list-text strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bookcase-list .text-button {
+  flex: none;
+  font-size: 0.8rem;
+}
+
+.shelf-panel-done {
+  width: 100%;
+}
+
+/* Phones only: the bar at the bottom, its backdrop, and the sheet's close button */
+.shelf-bar,
+.shelf-backdrop,
+.shelf-panel-close {
+  display: none;
+}
+
+/* Narrower screens: one column. The shelf becomes a sheet that slides up from a bar at the
+   bottom, so what you add is always in view without pushing the search down. */
+@media (max-width: 900px) {
+  .explore {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+    padding-bottom: 5.5rem;
+  }
+
+  .shelf-bar {
+    position: fixed;
+    left: 0.75rem;
+    right: 0.75rem;
+    bottom: 0.75rem;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.55rem 0.9rem 0.55rem 0.6rem;
+    color: #fff;
+    text-align: left;
+    background: #1d1e26;
+    border-radius: 14px;
+    box-shadow: 0 10px 24px #16172059;
+    animation: bar-up 250ms ease-out;
+  }
+
+  @keyframes bar-up {
+    from {
+      transform: translateY(150%);
+    }
+  }
+
+  .shelf-bar-covers {
+    display: flex;
+    flex: none;
+  }
+
+  .shelf-bar-covers .case {
+    width: 1.75rem;
+    margin-right: -0.55rem;
+    border: 1px solid #ffffff40;
+    box-shadow: none;
+  }
+
+  .shelf-bar-covers .case-blank {
+    padding: 0;
+    font-size: 0;
+  }
+
+  .shelf-bar-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    margin-left: 0.6rem;
+    font-size: 0.82rem;
+    line-height: 1.3;
+  }
+
+  .shelf-bar-text span {
+    overflow: hidden;
+    color: #c9cbd6;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .shelf-bar-view {
+    flex: none;
+    padding: 0.35rem 0.8rem;
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: #1d1e26;
+    background: #fff;
+    border-radius: 999px;
+  }
+
+  .shelf-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    display: block;
+    background: #16172066;
+  }
+
+  .shelf-panel {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    top: auto;
+    z-index: 50;
+    max-height: 85vh;
+    padding: 1.25rem 1rem 1.5rem;
+    border-radius: 18px 18px 0 0;
+    box-shadow: 0 -10px 30px #16172040;
+    transform: translateY(105%);
+    visibility: hidden;
+    transition:
+      transform 250ms ease-out,
+      visibility 0s linear 250ms;
+  }
+
+  .shelf-panel.open {
+    transform: none;
+    visibility: visible;
+    transition: transform 250ms ease-out;
+  }
+
+  .shelf-panel-close {
+    display: grid;
+  }
+
+  .bookcase {
+    width: 100%;
+    max-width: 22rem;
+    justify-self: center;
+  }
+}
+
+@media (max-width: 560px) {
+  .explore-search input {
+    font-size: 16px;
+  }
+
+  .explore-camera span {
+    display: none;
+  }
+
+  .explore-grid {
+    grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
+    gap: 1.25rem 0.85rem;
+  }
+
+  .by-hand {
+    grid-template-columns: minmax(0, 1fr) 5.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bookcase-slot.newest,
+  .shelf-bar {
+    animation: none;
+  }
+
+  .shelf-panel,
+  .shelf-panel.open {
+    transition: none;
+  }
+
+  .explore-cover:hover .case,
+  .explore-cover:focus-visible .case {
+    transform: none;
+  }
+}

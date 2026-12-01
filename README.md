@@ -17,8 +17,13 @@ GitHub Actions.
   you add; a title's page also takes condition and shelf. Or tap the camera and photograph a
   row of spines: every title it reads is listed with its poster and format to check, then
   **Add all**. Everything added shows on the right, with Undo.
-- **Profile:** your picture and bio, and stats: discs, films vs. shows, hours of film, added
-  this month, genres, decades, formats, and every title you own.
+- **Explore:** a whole page for adding discs. Browse what's trending or search films and TV
+  shows; each cover shows if it's already on your shelf, opens the story and cast, and has an
+  Add button (pick DVD, Blu-ray or 4K). Or photograph a shelf. On the right, a wooden bookcase
+  fills up with everything you add, with Undo; on phones it's a sheet that slides up from a bar
+  at the bottom.
+- **Profile:** your picture and bio, and the headline numbers: discs, films, TV shows, hours of
+  film, added this month.
 - **Settings** (account menu, top right): picture and bio, email, password, two-factor
   authentication, and Delete account.
 - **Privacy policy** at `/privacy`.
@@ -195,11 +200,11 @@ frontend/
     router.tsx         small history-based router (no dependency)
     imageResize.ts     shrinks photos and profile pictures before upload
     pages/             Home, Login, Signup, ForgotPassword, ResetPassword, VerifyEmail,
-                       Privacy, Dashboard (CollectionTab, ProfileTab), Settings
+                       Privacy, Dashboard (CollectionTab, ExploreTab, ProfileTab), Settings
     components/        SiteHeader, AccountMenu, AddDvdDialog, PhotoReview, DvdCase,
-                       TitleDetailsDialog, TitleInfo, Avatar, StatTiles, BarList, ...
+                       TitleDetailsDialog, TitleInfo, Avatar, StatTiles, usePhotoScan, ...
     index.css          imports the style files below, in order
-    styles/            base, layout, home, auth, collection, add-dialog, details, settings
+    styles/            base, layout, home, auth, collection, add-dialog, explore, details, settings
 ```
 
 ## API
@@ -230,7 +235,8 @@ frontend/
 | POST | `/api/inventory` | Add a disc (`tmdb_id` and `media_type` fill the details from TMDB; optional `format`, `condition`, `location`) |
 | PATCH | `/api/inventory/{id}` | Update format, location, condition, notes |
 | DELETE | `/api/inventory/{id}` | Remove a disc |
-| GET | `/api/movies/search?q=` | Search TMDB films and TV shows |
+| GET | `/api/movies/search?q=` | Search TMDB films and TV shows (each with how many copies you own) |
+| GET | `/api/movies/trending` | Films and TV shows trending this week, for Explore |
 | GET | `/api/movies/photo-scan` | Whether photo scanning is on, and how many photos you have left today |
 | POST | `/api/movies/photo-scan` | Read the titles on a photo (`photo`, multipart) and match each to TMDB |
 | GET | `/api/movies/{media_type}/{tmdb_id}` | A title's page from TMDB, and how many you own |

@@ -27,17 +27,38 @@ ALLOWANCE_WINDOW = timedelta(hours=24)
 
 @router.get("/search", response_model=list[MovieSearchResult])
 def search_titles(
-    _user: CurrentUser, q: str = Query(min_length=1, max_length=100)
+    user: CurrentUser, db: DbSession, q: str = Query(min_length=1, max_length=100)
 ) -> list[MovieSearchResult]:
     """Look up films and TV shows on TMDB so the user can pick the right one to add."""
+    return _with_owned(db, user.id, _ask_tmdb(lambda: tmdb.search_titles(q)))
+
+
+@router.get("/trending", response_model=list[MovieSearchResult])
+def trending(user: CurrentUser, db: DbSession) -> list[MovieSearchResult]:
+    """Films and TV shows popular this week, shown on Explore before you search."""
+    return _with_owned(db, user.id, _ask_tmdb(tmdb.trending_titles))
+
+
+def _ask_tmdb(call) -> list[tmdb.TmdbTitle]:
     try:
-        results = tmdb.search_titles(q)
+        return call()
     except tmdb.TmdbNotConfiguredError as exc:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
     except tmdb.TmdbError as exc:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from exc
 
-    return [_to_result(title) for title in results]
+
+def _with_owned(
+    db: DbSession, user_id: int, titles: list[tmdb.TmdbTitle]
+) -> list[MovieSearchResult]:
+    """Results for the page, each with how many copies the user already owns."""
+    owned = _owned_counts(db, user_id, titles)
+    return [
+        _to_result(title).model_copy(
+            update={"owned_count": owned.get((title.media_type, title.tmdb_id), 0)}
+        )
+        for title in titles
+    ]
 
 
 def _to_result(title: tmdb.TmdbTitle) -> MovieSearchResult:

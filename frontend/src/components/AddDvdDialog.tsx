@@ -9,22 +9,14 @@ import type {
   MediaType,
   MovieSearchResult,
   NewInventoryItem,
-  PhotoScanResult,
   TitlePreview,
 } from "../api";
-import { shrinkPhoto } from "../imageResize";
+import { CameraIcon, PlusIcon } from "./AppIcon";
 import { CaseCover } from "./DvdCase";
 import { PhotoReview } from "./PhotoReview";
 import { TitleBody, TitleHeader } from "./TitleInfo";
-
-function useDebounced(value: string, delayMs: number): string {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setDebounced(value), delayMs);
-    return () => clearTimeout(timer);
-  }, [value, delayMs]);
-  return debounced;
-}
+import { useDebounced } from "./useDebounced";
+import { usePhotoScan } from "./usePhotoScan";
 
 const kindLabel = (mediaType: MediaType) => (mediaType === "tv" ? "TV series" : "Film");
 const resultKey = (r: { media_type: string; tmdb_id: number | null }) => `${r.media_type}:${r.tmdb_id}`;
@@ -35,31 +27,6 @@ const FORMATS: { value: DiscFormat; label: string }[] = [
   { value: "bluray", label: "Blu-ray" },
   { value: "uhd", label: "4K Ultra HD" },
 ];
-
-/** A camera, for the "photo of your shelf" button. */
-function CameraIcon() {
-  return (
-    <svg width="24" height="20" viewBox="0 0 24 20" aria-hidden="true" focusable="false">
-      <path
-        d="M3 5.5h3.6L8.4 3h7.2l1.8 2.5H21a1 1 0 0 1 1 1V17a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6.5a1 1 0 0 1 1-1z"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinejoin="round"
-      />
-      <circle cx="12" cy="11.5" r="3.8" fill="none" stroke="currentColor" strokeWidth="1.8" />
-    </svg>
-  );
-}
-
-/** The "+" on each search result. */
-function PlusIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 18 18" aria-hidden="true" focusable="false">
-      <path d="M9 3v12M3 9h12" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-    </svg>
-  );
-}
 
 /** Three buttons, one per disc format. Picking one adds the title in that format. */
 function FormatPicker({
@@ -145,9 +112,9 @@ function AddDvdBody({ onClose }: { onClose: () => void }) {
 
   // When set, the left side shows that title's page instead of the search.
   const [target, setTarget] = useState<Target | null>(null);
-  // The titles read off a photo, shown for review instead of the search.
-  const [photo, setPhoto] = useState<PhotoScanResult | null>(null);
-  const photoInput = useRef<HTMLInputElement>(null);
+  // Photo of a shelf: its titles are shown for review instead of the search.
+  const scan = usePhotoScan((items) => setAdded((list) => [...items, ...list]));
+  const photo = scan.result;
 
   const query = useDebounced(term.trim(), 300);
   const search = useQuery({
@@ -157,44 +124,6 @@ function AddDvdBody({ onClose }: { onClose: () => void }) {
     retry: false,
   });
 
-  // Whether the photo button shows (the server has a key), and how many photos are left today.
-  const photoStatus = useQuery({
-    queryKey: ["photo-scan-status"],
-    queryFn: api.photoScanStatus,
-    staleTime: 60_000,
-  });
-  const photoEnabled = photoStatus.data?.enabled ?? false;
-  const scansLeft = photoStatus.data?.scans_left ?? 0;
-
-  const readPhoto = useMutation({
-    mutationFn: async (file: File) => api.scanPhoto(await shrinkPhoto(file)),
-    onSuccess: (result) => {
-      setPhoto(result);
-      setTarget(null);
-      queryClient.setQueryData(["photo-scan-status"], {
-        ...photoStatus.data,
-        scans_left: result.scans_left,
-      });
-    },
-    onSettled: () => void queryClient.invalidateQueries({ queryKey: ["photo-scan-status"] }),
-  });
-
-  // Adds every ticked title from the photo review, one after another.
-  const addMany = useMutation({
-    mutationFn: async (items: NewInventoryItem[]) => {
-      const done: InventoryItem[] = [];
-      try {
-        for (const item of items) done.push(await api.addItem(item));
-      } finally {
-        // Keep what did get added, even if one failed part way. Shelf order, at the top.
-        const batch = [...done];
-        if (batch.length) setAdded((list) => [...batch, ...list]);
-        void queryClient.invalidateQueries({ queryKey: ["inventory"] });
-      }
-      return done;
-    },
-    onSuccess: () => setPhoto(null),
-  });
   // 503 means the server has no TMDB key, so only typing the details in will work.
   const searchUnavailable = search.error instanceof ApiError && search.error.status === 503;
   const showManual = manual || searchUnavailable;
@@ -274,19 +203,8 @@ function AddDvdBody({ onClose }: { onClose: () => void }) {
     addItem.reset();
   }
 
-  function choosePhoto() {
-    readPhoto.reset();
-    addMany.reset();
-    photoInput.current?.click();
-  }
-
-  function photoChosen(file: File | undefined) {
-    if (photoInput.current) photoInput.current.value = ""; // so the same photo can be picked again
-    if (file) readPhoto.mutate(file);
-  }
-
   function searchFromPhoto(title: string) {
-    setPhoto(null);
+    scan.clear();
     setManual(false);
     setTerm(title);
   }
@@ -322,11 +240,11 @@ function AddDvdBody({ onClose }: { onClose: () => void }) {
         <div className="add-main">
           {/* Picks a photo: on a phone, the browser offers the camera or the photo library. */}
           <input
-            ref={photoInput}
+            ref={scan.fileInput}
             type="file"
             accept="image/*"
             hidden
-            onChange={(e) => photoChosen(e.target.files?.[0])}
+            onChange={(e) => scan.fileChosen(e.target.files?.[0])}
           />
           {target ? (
             <>
@@ -340,12 +258,12 @@ function AddDvdBody({ onClose }: { onClose: () => void }) {
           ) : photo ? (
             <PhotoReview
               result={photo}
-              adding={addMany.isPending}
-              error={addMany.isError ? `Could not add them all: ${addMany.error.message}` : null}
-              onAdd={(items) => addMany.mutate(items)}
+              adding={scan.addAll.isPending}
+              error={scan.addAll.isError ? `Could not add them all: ${scan.addAll.error.message}` : null}
+              onAdd={(items) => scan.addAll.mutate(items)}
               onSearch={searchFromPhoto}
-              onAnotherPhoto={choosePhoto}
-              onCancel={() => setPhoto(null)}
+              onAnotherPhoto={scan.choose}
+              onCancel={scan.clear}
             />
           ) : (
             <>
@@ -362,15 +280,15 @@ function AddDvdBody({ onClose }: { onClose: () => void }) {
                       autoFocus
                       autoComplete="off"
                     />
-                    {photoEnabled && (
+                    {scan.enabled && (
                       <button
                         type="button"
                         className="icon-button"
-                        onClick={choosePhoto}
-                        disabled={readPhoto.isPending || scansLeft === 0}
+                        onClick={scan.choose}
+                        disabled={scan.read.isPending || scan.scansLeft === 0}
                         aria-label="Add from a photo of your shelf"
                         title={
-                          scansLeft === 0
+                          scan.scansLeft === 0
                             ? "No photo scans left today"
                             : "Photo of your shelf (spines) or a cover"
                         }
@@ -409,18 +327,18 @@ function AddDvdBody({ onClose }: { onClose: () => void }) {
               </form>
 
               <div className="photo-messages" aria-live="polite">
-                {readPhoto.isPending && (
+                {scan.read.isPending && (
                   <p className="photo-reading">
                     <span className="spinner" aria-hidden="true" /> Reading your photo… this takes
                     a few seconds.
                   </p>
                 )}
-                {readPhoto.isError && <p className="error">{readPhoto.error.message}</p>}
-                {photoEnabled && !readPhoto.isPending && !term.trim() && !showManual && (
+                {scan.read.isError && <p className="error">{scan.read.error.message}</p>}
+                {scan.enabled && !scan.read.isPending && !term.trim() && !showManual && (
                   <p className="muted small-note">
-                    {scansLeft > 0
+                    {scan.scansLeft > 0
                       ? "Tip: tap the camera and take a photo of your shelf to add a whole row of discs at once."
-                      : `You've used today's ${photoStatus.data?.daily_limit} photo scans. Search by title, or try again tomorrow.`}
+                      : `You've used today's ${scan.dailyLimit} photo scans. Search by title, or try again tomorrow.`}
                   </p>
                 )}
               </div>

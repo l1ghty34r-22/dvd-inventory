@@ -86,6 +86,17 @@ def search_titles(query: str, limit: int = 12) -> list[TmdbTitle]:
     return results[:limit]
 
 
+def trending_titles(limit: int = 20) -> list[TmdbTitle]:
+    """Films and TV shows popular this week, for browsing before you search."""
+    data = _get("/trending/all/week")
+    results = [
+        _to_title(result, result["media_type"])
+        for result in data.get("results", [])
+        if result.get("media_type") in MEDIA_TYPES
+    ]
+    return results[:limit]
+
+
 def get_title(tmdb_id: int, media_type: MediaType = "movie") -> TmdbTitle:
     return _to_title(_get(f"/{media_type}/{tmdb_id}"), media_type)
 

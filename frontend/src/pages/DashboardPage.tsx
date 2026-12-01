@@ -3,9 +3,10 @@ import type { ReactNode } from "react";
 import { DiscIcon } from "../components/AppIcon";
 import { Link } from "../router";
 import { CollectionTab } from "./CollectionTab";
+import { ExploreTab } from "./ExploreTab";
 import { ProfileTab } from "./ProfileTab";
 
-type Tab = "collection" | "profile";
+type Tab = "collection" | "explore" | "profile";
 
 const TABS: { id: Tab; label: ReactNode; to: string }[] = [
   {
@@ -17,6 +18,7 @@ const TABS: { id: Tab; label: ReactNode; to: string }[] = [
     ),
     to: "/dashboard/collection",
   },
+  { id: "explore", label: "Explore", to: "/dashboard/explore" },
   { id: "profile", label: "Profile", to: "/dashboard/profile" },
 ];
 
@@ -37,7 +39,9 @@ export function DashboardPage({ tab }: { tab: Tab }) {
         ))}
       </nav>
 
-      {tab === "collection" ? <CollectionTab /> : <ProfileTab />}
+      {tab === "collection" && <CollectionTab />}
+      {tab === "explore" && <ExploreTab />}
+      {tab === "profile" && <ProfileTab />}
 
       <footer className="footnote">
         Film and TV details and covers come from TMDB. This product uses the TMDB API but is not
