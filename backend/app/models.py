@@ -105,8 +105,6 @@ class InventoryItem(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     movie_id: Mapped[int] = mapped_column(ForeignKey("movies.id"), index=True)
-    # EAN-13 / EAN-8 digits, when the disc was scanned or the code typed in.
-    barcode: Mapped[str | None] = mapped_column(String(13), index=True)
     # "dvd", "bluray" or "uhd" (4K Ultra HD Blu-ray).
     format: Mapped[str] = mapped_column(String(10), default="dvd", server_default="dvd")
     condition: Mapped[str | None] = mapped_column(String(50))
@@ -118,17 +116,16 @@ class InventoryItem(Base):
     movie: Mapped[Movie] = relationship(lazy="joined")
 
 
-class BarcodeProduct(Base):
-    """What the barcode database called a product, kept so each code is looked up only once.
+class PhotoScan(Base):
+    """One photo a user sent to be read. Counted for the daily allowance; the photo isn't kept."""
 
-    Product names are public catalogue data, so the cache is shared by all users.
-    """
+    __tablename__ = "photo_scans"
 
-    __tablename__ = "barcode_products"
-
-    barcode: Mapped[str] = mapped_column(String(13), primary_key=True)
-    product_title: Mapped[str] = mapped_column(String(500))
-    looked_up_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, index=True
+    )
 
 
 class PasswordReset(Base):

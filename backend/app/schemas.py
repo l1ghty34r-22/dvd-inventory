@@ -3,8 +3,6 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
-from app import barcodes
-
 MediaType = Literal["movie", "tv"]
 # DVD, Blu-ray, or 4K Ultra HD Blu-ray.
 DiscFormat = Literal["dvd", "bluray", "uhd"]
@@ -109,16 +107,10 @@ class InventoryItemCreate(BaseModel):
     tmdb_id: int | None = None
     media_type: MediaType = "movie"
     poster_url: str | None = Field(default=None, max_length=500)
-    barcode: str | None = None
     format: DiscFormat = "dvd"
     condition: str | None = Field(default=None, max_length=50)
     location: str | None = Field(default=None, max_length=100)
     notes: str | None = None
-
-    @field_validator("barcode")
-    @classmethod
-    def normalize_barcode(cls, value: str | None) -> str | None:
-        return barcodes.normalize(value) if value else None
 
 
 class InventoryItemUpdate(BaseModel):
@@ -132,7 +124,6 @@ class InventoryItemOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
-    barcode: str | None
     format: DiscFormat
     condition: str | None
     location: str | None
@@ -161,23 +152,28 @@ class InventoryStats(BaseModel):
     newest: FilmRef | None
 
 
-class BarcodeLookup(BaseModel):
-    barcode: str
-    # What the shop database calls the product, e.g. "Heat (DVD, 1995, Widescreen)".
-    product_title: str | None
-    # A cleaned-up title to search TMDB with, e.g. "Heat". None when nothing is known.
-    title_guess: str | None
-    # The title already on your shelf with this barcode, if any.
-    match: MovieOut | None
+class PhotoScanStatus(BaseModel):
+    # False when the server has no Anthropic key: the photo button is hidden.
+    enabled: bool
+    daily_limit: int
+    scans_left: int
+
+
+class PhotoScanTitle(BaseModel):
+    # The title as read off the case, e.g. "Heat".
+    read_title: str
+    # From the case's logo or band, when it shows one.
+    format_guess: DiscFormat | None
+    # The title it most likely is, and other plausible matches for "Not this one?".
+    match: MovieSearchResult | None
+    candidates: list[MovieSearchResult]
+    # Copies of the matched title already on your shelf.
     owned_count: int
-    # Set when the barcode database could not be asked (daily limit, outage). The barcode is
-    # still valid and can be saved with whatever title the user picks.
-    lookup_error: str | None = None
-    # Read from the product name ("[Blu-ray]", "4K"), or the format of the copy you own.
-    format_guess: DiscFormat | None = None
-    # The title the barcode most likely is, and other plausible matches to choose from.
-    best_match: MovieSearchResult | None = None
-    candidates: list[MovieSearchResult] = []
+
+
+class PhotoScanResult(BaseModel):
+    titles: list[PhotoScanTitle]
+    scans_left: int
 
 
 class NamedCount(BaseModel):

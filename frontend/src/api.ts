@@ -102,7 +102,6 @@ export interface ProfileStats {
 
 export interface InventoryItem {
   id: number;
-  barcode: string | null;
   format: DiscFormat;
   condition: string | null;
   location: string | null;
@@ -153,30 +152,36 @@ export interface NewInventoryItem {
   tmdb_id?: number | null;
   media_type?: MediaType;
   poster_url?: string | null;
-  barcode?: string | null;
   format?: DiscFormat;
   condition?: string | null;
   location?: string | null;
   notes?: string | null;
 }
 
-export interface BarcodeLookup {
-  barcode: string;
-  /** The shop database's product name, e.g. "Heat (DVD, 1995, Widescreen)". */
-  product_title: string | null;
-  /** A cleaned-up title to search for, e.g. "Heat". */
-  title_guess: string | null;
-  /** The title already on your shelf with this barcode. */
-  match: Movie | null;
-  owned_count: number;
-  /** Set when the barcode database could not be asked; the barcode can still be saved. */
-  lookup_error: string | null;
-  /** Read from the product name, or the format of the copy you already own. */
+export interface PhotoScanStatus {
+  /** False when the server has no Anthropic key: the photo button is hidden. */
+  enabled: boolean;
+  daily_limit: number;
+  scans_left: number;
+}
+
+/** One title read off a photo of disc spines (or a cover). */
+export interface PhotoScanTitle {
+  /** The title as printed on the case. */
+  read_title: string;
+  /** From the case's logo or band, when it shows one. */
   format_guess: DiscFormat | null;
-  /** The title this barcode most likely is. */
-  best_match: MovieSearchResult | null;
+  /** The title it most likely is. */
+  match: MovieSearchResult | null;
   /** Other plausible titles, for "Not this one?". */
   candidates: MovieSearchResult[];
+  /** Copies of the matched title already on your shelf. */
+  owned_count: number;
+}
+
+export interface PhotoScanResult {
+  titles: PhotoScanTitle[];
+  scans_left: number;
 }
 
 export interface TitlePreview {
@@ -332,8 +337,13 @@ export const api = {
   searchMovies: (q: string) =>
     request<MovieSearchResult[]>(`/movies/search?${new URLSearchParams({ q })}`),
 
-  lookupBarcode: (code: string) =>
-    request<BarcodeLookup>(`/movies/barcode/${encodeURIComponent(code)}`),
+  photoScanStatus: () => request<PhotoScanStatus>("/movies/photo-scan"),
+
+  scanPhoto: (photo: Blob) => {
+    const body = new FormData();
+    body.append("photo", photo, "photo.jpg");
+    return request<PhotoScanResult>("/movies/photo-scan", { method: "POST", body });
+  },
 
   previewTitle: (mediaType: MediaType, tmdbId: number) =>
     request<TitlePreview>(`/movies/${mediaType}/${tmdbId}`),

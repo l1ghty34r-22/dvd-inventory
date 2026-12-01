@@ -39,7 +39,7 @@ export function CollectionTab() {
           <div className="empty-ledge" aria-hidden="true" />
           <h2>Nothing on the shelf yet</h2>
           <p className="muted">
-            Search for a film or TV show you own, or scan its barcode, and it goes straight on,
+            Search for a film or TV show you own, or snap a photo of your shelf, and it goes straight on,
             cover and all.
           </p>
           <div className="empty-actions">
@@ -53,8 +53,8 @@ export function CollectionTab() {
           <div className="toolbar">
             <input
               type="search"
-              placeholder="Find a title or barcode on your shelf"
-              aria-label="Find a title or barcode on your shelf"
+              placeholder="Find a title on your shelf"
+              aria-label="Find a title on your shelf"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />

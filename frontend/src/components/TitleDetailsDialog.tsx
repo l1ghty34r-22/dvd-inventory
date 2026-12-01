@@ -89,7 +89,6 @@ function DetailsBody({ itemId, onClose }: { itemId: number; onClose: () => void 
 /**
  * Your copy, always editable: changing a dropdown saves at once, and "Where it is" saves itself
  * shortly after you stop typing (or when you leave the box). The bin removes the disc.
- * The barcode is kept but not shown: it only matters to the app (scanning, search).
  */
 function CopyFields({ item, onRemoved }: { item: InventoryItem; onRemoved: () => void }) {
   const queryClient = useQueryClient();

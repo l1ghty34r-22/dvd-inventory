@@ -9,8 +9,8 @@ const FEATURES = [
     text: "Type a title and pick it from the results. Cover, year, genres and runtime fill in for you.",
   },
   {
-    title: "Scan the barcode",
-    text: "Point your phone at the back of the case. The app works out which disc it is.",
+    title: "Snap your shelf",
+    text: "Take a photo of a row of spines. NeverDisc reads the titles and adds them all at once.",
   },
   {
     title: "See your collection",
@@ -36,7 +36,7 @@ export function HomePage() {
         <h1>Every disc you own, on one shelf.</h1>
         <p className="lede">
           NeverDisc keeps track of the films and TV shows you own on disc. Add them by searching
-          or scanning the barcode, find any of them in seconds, and see what your collection says
+          or snapping a photo of your shelf, find any of them in seconds, and see what your collection says
           about your taste.
         </p>
         <div className="hero-actions">

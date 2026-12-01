@@ -1,19 +1,28 @@
-from fastapi import APIRouter, HTTPException, Query, status
-from sqlalchemy import func, select
+from datetime import UTC, datetime, timedelta
 
-from app import barcodes, tmdb
+from fastapi import APIRouter, File, HTTPException, Query, UploadFile, status
+from sqlalchemy import delete, func, select
+
+from app import photo_scan, tmdb
+from app.config import settings
 from app.deps import CurrentUser, DbSession
-from app.models import BarcodeProduct, InventoryItem, Movie
+from app.models import InventoryItem, Movie, PhotoScan
 from app.schemas import (
-    BarcodeLookup,
     CastMemberOut,
-    MovieOut,
     MovieSearchResult,
+    PhotoScanResult,
+    PhotoScanStatus,
+    PhotoScanTitle,
     TitleDetails,
     TitlePreview,
 )
 
 router = APIRouter(prefix="/api/movies", tags=["movies"])
+
+# The app shrinks photos to about 300 KB before sending; this only stops abuse.
+MAX_PHOTO_BYTES = 8 * 1024 * 1024
+# The daily allowance counts photos sent in the last 24 hours.
+ALLOWANCE_WINDOW = timedelta(hours=24)
 
 
 @router.get("/search", response_model=list[MovieSearchResult])
@@ -41,89 +50,95 @@ def _to_result(title: tmdb.TmdbTitle) -> MovieSearchResult:
     )
 
 
-def _match_product(lookup: BarcodeLookup) -> BarcodeLookup:
-    """Search TMDB for the product's cleaned-up name and pick the most likely title."""
-    if not lookup.title_guess:
-        return lookup
-    try:
-        results = tmdb.search_titles(lookup.title_guess)
-    except tmdb.TmdbError:
-        return lookup  # The user can still search by hand.
-    best = barcodes.pick_best(lookup.product_title or "", lookup.title_guess, results)
-    if best is not None:
-        lookup.best_match = _to_result(best)
-        lookup.candidates = [_to_result(r) for r in results if r is not best][:5]
-    return lookup
-
-
-@router.get("/barcode/{code}", response_model=BarcodeLookup)
-def lookup_barcode(code: str, user: CurrentUser, db: DbSession) -> BarcodeLookup:
-    """Work out what a scanned DVD is.
-
-    If a disc with this barcode is already on the user's shelf, that answers it without calling
-    out. Otherwise the barcode database gives a product name, cleaned into a title to search for.
-    """
-    try:
-        barcode = barcodes.normalize(code)
-    except ValueError as exc:
-        # 422, like any other invalid input.
-        raise HTTPException(422, str(exc)) from exc
-
-    mine = (InventoryItem.user_id == user.id, InventoryItem.barcode == barcode)
-    owned_count = db.scalar(select(func.count(InventoryItem.id)).where(*mine)) or 0
-    if owned_count:
-        item = db.scalars(
-            select(InventoryItem).where(*mine).order_by(InventoryItem.id.desc()).limit(1)
-        ).one()
-        movie = item.movie
-        return BarcodeLookup(
-            barcode=barcode,
-            product_title=None,
-            title_guess=movie.title,
-            match=MovieOut.model_validate(movie),
-            owned_count=owned_count,
-            format_guess=item.format,
-            best_match=MovieSearchResult(
-                tmdb_id=movie.tmdb_id,
-                media_type=movie.media_type,
-                title=movie.title,
-                year=movie.year,
-                poster_url=movie.poster_url,
-            )
-            if movie.tmdb_id is not None
-            else None,
-        )
-
-    cached = db.get(BarcodeProduct, barcode)
-    if cached is not None:
-        product_title = cached.product_title
-    else:
-        try:
-            product_title = barcodes.lookup_product_title(barcode)
-        except barcodes.BarcodeError as exc:
-            # Not fatal: the user can still search by title and keep the barcode.
-            return BarcodeLookup(
-                barcode=barcode,
-                product_title=None,
-                title_guess=None,
-                match=None,
-                owned_count=0,
-                lookup_error=str(exc),
-            )
-        if product_title:
-            db.add(BarcodeProduct(barcode=barcode, product_title=product_title[:500]))
-            db.commit()
-
-    return _match_product(
-        BarcodeLookup(
-            barcode=barcode,
-            product_title=product_title,
-            title_guess=barcodes.clean_title(product_title) if product_title else None,
-            match=None,
-            owned_count=0,
-            format_guess=barcodes.guess_format(product_title) if product_title else None,
+def _scans_left(db: DbSession, user_id: int) -> int:
+    since = datetime.now(UTC) - ALLOWANCE_WINDOW
+    used = db.scalar(
+        select(func.count(PhotoScan.id)).where(
+            PhotoScan.user_id == user_id, PhotoScan.created_at >= since
         )
     )
+    return max(settings.photo_scans_per_day - (used or 0), 0)
+
+
+@router.get("/photo-scan", response_model=PhotoScanStatus)
+def photo_scan_status(user: CurrentUser, db: DbSession) -> PhotoScanStatus:
+    """Whether photo scanning is available, and how many photos the user has left today."""
+    return PhotoScanStatus(
+        enabled=photo_scan.is_configured(),
+        daily_limit=settings.photo_scans_per_day,
+        scans_left=_scans_left(db, user.id),
+    )
+
+
+@router.post("/photo-scan", response_model=PhotoScanResult)
+def scan_photo(user: CurrentUser, db: DbSession, photo: UploadFile = File(...)) -> PhotoScanResult:
+    """Read the titles on a photo of disc spines (or a cover) and match each one to TMDB.
+
+    Every photo is paid for by the site, so each user has a daily allowance. A photo that
+    fails to be read doesn't count against it. A plain (not async) function on purpose: reading
+    a photo takes several seconds, and FastAPI runs plain functions in a worker thread.
+    """
+    if not photo_scan.is_configured():
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "Photo scanning isn't set up on this server."
+        )
+    if _scans_left(db, user.id) <= 0:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            f"You've used your {settings.photo_scans_per_day} photo scans for today. "
+            "Try again tomorrow, or search by title.",
+        )
+    data = photo.file.read(MAX_PHOTO_BYTES + 1)
+    if len(data) > MAX_PHOTO_BYTES:
+        raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "That photo is too big.")
+    if photo.content_type not in photo_scan.IMAGE_TYPES:
+        raise HTTPException(
+            status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            "That file isn't a JPEG, PNG, WebP or GIF picture.",
+        )
+
+    # Count it before calling out, so several photos sent at once can't get past the limit.
+    scan = PhotoScan(user_id=user.id)
+    db.add(scan)
+    db.commit()
+    try:
+        titles = photo_scan.read_titles(data, photo.content_type)
+    except photo_scan.PhotoScanError as exc:
+        db.execute(delete(PhotoScan).where(PhotoScan.id == scan.id))
+        db.commit()
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from exc
+
+    matches = photo_scan.match_titles(titles)
+    owned = _owned_counts(db, user.id, [m.best for m in matches if m.best is not None])
+    return PhotoScanResult(
+        titles=[
+            PhotoScanTitle(
+                read_title=m.read.title,
+                format_guess=None if m.read.format == "unknown" else m.read.format,
+                match=_to_result(m.best) if m.best else None,
+                candidates=[_to_result(other) for other in m.others],
+                owned_count=owned.get((m.best.media_type, m.best.tmdb_id), 0) if m.best else 0,
+            )
+            for m in matches
+        ],
+        scans_left=_scans_left(db, user.id),
+    )
+
+
+def _owned_counts(
+    db: DbSession, user_id: int, titles: list[tmdb.TmdbTitle]
+) -> dict[tuple[str, int], int]:
+    """How many copies of each of these titles the user already owns."""
+    ids = {title.tmdb_id for title in titles}
+    if not ids:
+        return {}
+    rows = db.execute(
+        select(Movie.media_type, Movie.tmdb_id, func.count(InventoryItem.id))
+        .join(InventoryItem.movie)
+        .where(InventoryItem.user_id == user_id, Movie.tmdb_id.in_(ids))
+        .group_by(Movie.media_type, Movie.tmdb_id)
+    ).all()
+    return {(media_type, tmdb_id): count for media_type, tmdb_id, count in rows}
 
 
 @router.get("/{media_type}/{tmdb_id}", response_model=TitlePreview)

@@ -14,8 +14,11 @@ class Settings(BaseSettings):
     secret_key: str = DEFAULT_SECRET_KEY
     access_token_expire_minutes: int = 60 * 24
     tmdb_api_key: str = ""
-    # Optional. Without it barcode lookups use UPCitemdb's free tier (about 100 a day).
-    upcitemdb_user_key: str = ""
+    # Reading titles off a photo of disc spines (Claude). Without a key the photo button is
+    # hidden. Every photo is billed to this key, so each user gets a daily allowance.
+    anthropic_api_key: str = ""
+    photo_scan_model: str = "claude-opus-5-5"
+    photo_scans_per_day: int = 20
     cors_origins: str = "http://localhost:5173"
     # The site's public address, used in links inside emails (password reset), e.g.
     # https://neverdisc.onrender.com. Required in production so links can't be pointed elsewhere.

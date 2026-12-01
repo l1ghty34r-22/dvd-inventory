@@ -1,7 +1,7 @@
 # NeverDisc
 
-Keep track of the DVDs, Blu-rays and 4K discs you own. Add films and TV shows by searching or
-scanning the barcode, see them on a shelf, click any case for the story and cast, and see what
+Keep track of the DVDs, Blu-rays and 4K discs you own. Add films and TV shows by searching, or
+a whole shelf at once from one photo of the spines; see them on a shelf, click any case for the story and cast, and see what
 your collection says about you.
 
 **Stack:** FastAPI, SQLAlchemy, PostgreSQL, React, TypeScript, Vite, TanStack Query, Docker,
@@ -10,12 +10,13 @@ GitHub Actions.
 ## What's in it
 
 - **Home page** explaining the app, with separate **Log in** and **Create account** pages.
-- **Collection:** your discs on a shelf, searchable by title or barcode. Click a case for the
+- **Collection:** your discs on a shelf, searchable by title. Click a case for the
   poster (with a DVD / Blu-ray / 4K ribbon), story, cast, and **Your copy** (format, where it
   is, condition), which save as you change them. The bin removes a disc.
-- **Add a DVD:** search films and TV shows, or tap the barcode button to scan the case. Pick
-  the format (DVD, Blu-ray, 4K Ultra HD) as you add; a title's page also takes condition and
-  shelf. Everything added shows on the right, with Undo.
+- **Add a DVD:** search films and TV shows and pick the format (DVD, Blu-ray, 4K Ultra HD) as
+  you add; a title's page also takes condition and shelf. Or tap the camera and photograph a
+  row of spines: every title it reads is listed with its poster and format to check, then
+  **Add all**. Everything added shows on the right, with Undo.
 - **Profile:** your picture and bio, and stats: discs, films vs. shows, hours of film, added
   this month, genres, decades, formats, and every title you own.
 - **Settings** (account menu, top right): picture and bio, email, password, two-factor
@@ -76,7 +77,9 @@ Copy `.env.example` to `.env` (never commit the real one) and fill in what you n
 | `APP_URL` | The site's public address, used in email links, e.g. `https://dvd-inventory.onrender.com`. Required in production. |
 | `MAIL_FROM` | Who emails are from, e.g. `NeverDisc <you@gmail.com>`. |
 | `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN` | Send email as your Gmail through Google's API (see below). |
-| `UPCITEMDB_USER_KEY` | Optional paid key for more barcode lookups. |
+| `ANTHROPIC_API_KEY` | Optional. Turns on adding discs from a photo (Claude reads the spines). Every photo is billed to this key. |
+| `PHOTO_SCAN_MODEL` | The Claude model that reads photos. Default `claude-opus-5-5`; `claude-haiku-5-5` is much cheaper. |
+| `PHOTO_SCANS_PER_DAY` | Photos each user may send in 24 hours. Default 20. |
 
 ### Sending email
 
@@ -110,17 +113,21 @@ reset email" or "Could not send the email confirmation".
 
 The token can only send email. Changing your Google password revokes it: run the script again.
 
-### Barcode scanning
+### Adding discs from a photo
 
-The app looks the code up on [UPCitemdb](https://www.upcitemdb.com/), cleans the product name
-("Fury (DVD, 2015)" becomes "Fury"), and opens the most likely TMDB title (exact title, a year
-near the one on the product, TV if it mentions a season), with **Not this one?** for the
-others. The product's format ("Blu-ray", "4K") is pre-selected. The barcode is saved with the
-disc, so scanning it again shows you already own it; product names are cached.
+Tap the camera in **Add a DVD** and take (or pick) a photo of a row of spines, or a cover. The
+browser shrinks it to at most 2048 px and sends it to the server, which asks Claude (through the
+Anthropic API) to list every title it can read, with the format when the case shows it (Blu-ray
+band, 4K logo). Each title is searched on TMDB and the most likely match picked: an exact title
+beats a partial one, and the right kind (film or TV) and a year printed on the case help. You
+review the list (tick boxes, format, **Not this one?** for other matches; titles already on your
+shelf start unticked) and add them all in one go.
 
-- Browsers only allow the camera on HTTPS pages or `localhost`.
-- UPCitemdb's free tier allows about 100 lookups a day per server address (shared on cloud
-  hosts). When it's used up, you type the title and the barcode is still saved.
+- **Cost:** every photo is billed to the server's Anthropic key, whoever sends it. Each user gets
+  `PHOTO_SCANS_PER_DAY` photos per 24 hours (default 20); a photo that fails to be read doesn't
+  count. Also set a monthly spend limit in the Anthropic Console as a backstop.
+- **Privacy:** the photo isn't stored; only the time of each scan is kept, for the allowance.
+- Without `ANTHROPIC_API_KEY` the camera button is hidden and everything else works.
 
 ## Deploy
 
@@ -169,14 +176,14 @@ backend/
     emails.py          the emails NeverDisc sends (HTML and plain text)
     mailer.py          sending email: Gmail API, Brevo, Resend or SMTP
     tmdb.py            TMDB client (films and TV)
-    barcodes.py        barcode checks, UPCitemdb lookup, product-name cleaning
+    photo_scan.py      reading titles off a photo of spines (Claude), matching them on TMDB
     routers/
       auth.py          sign-up, log-in, me, change email and password, two-factor
       account.py       email confirmation, delete account
       password_reset.py
       profile.py       bio and profile picture
       inventory.py     your discs, stats, profile breakdown
-      movies.py        TMDB search, barcode lookup, title pages
+      movies.py        TMDB search, photo scanning, title pages
   scripts/
     gmail_token.py     one-time helper to get the Gmail API token
   tests/               pytest, on in-memory SQLite
@@ -186,10 +193,10 @@ frontend/
     api.ts             typed API client
     auth.tsx           login state
     router.tsx         small history-based router (no dependency)
-    imageResize.ts     crops and shrinks profile pictures before upload
+    imageResize.ts     shrinks photos and profile pictures before upload
     pages/             Home, Login, Signup, ForgotPassword, ResetPassword, VerifyEmail,
                        Privacy, Dashboard (CollectionTab, ProfileTab), Settings
-    components/        SiteHeader, AccountMenu, AddDvdDialog, BarcodeScanner, DvdCase,
+    components/        SiteHeader, AccountMenu, AddDvdDialog, PhotoReview, DvdCase,
                        TitleDetailsDialog, TitleInfo, Avatar, StatTiles, BarList, ...
     index.css          imports the style files below, in order
     styles/            base, layout, home, auth, collection, add-dialog, details, settings
@@ -216,21 +223,22 @@ frontend/
 | PUT | `/api/auth/avatar` | Upload a profile picture (JPEG, PNG, WebP or GIF, 2 MB max) |
 | DELETE | `/api/auth/avatar` | Remove your profile picture |
 | GET | `/api/avatars/{key}` | A profile picture (random, unguessable key; cached) |
-| GET | `/api/inventory` | Your discs, with `q` (title or barcode), `limit`, `offset` |
+| GET | `/api/inventory` | Your discs, with `q` (title), `limit`, `offset` |
 | GET | `/api/inventory/stats` | Totals, films and TV shows, added this month |
 | GET | `/api/inventory/profile` | Full breakdown: genres, decades, formats, hours of film, every title |
 | GET | `/api/inventory/{id}` | One disc, with story, cast and crew from TMDB |
-| POST | `/api/inventory` | Add a disc (`tmdb_id` and `media_type` fill the details from TMDB; optional `format`, `barcode`, `condition`, `location`) |
+| POST | `/api/inventory` | Add a disc (`tmdb_id` and `media_type` fill the details from TMDB; optional `format`, `condition`, `location`) |
 | PATCH | `/api/inventory/{id}` | Update format, location, condition, notes |
 | DELETE | `/api/inventory/{id}` | Remove a disc |
 | GET | `/api/movies/search?q=` | Search TMDB films and TV shows |
-| GET | `/api/movies/barcode/{code}` | What a barcode is: your shelf first, then UPCitemdb, with the best TMDB match |
+| GET | `/api/movies/photo-scan` | Whether photo scanning is on, and how many photos you have left today |
+| POST | `/api/movies/photo-scan` | Read the titles on a photo (`photo`, multipart) and match each to TMDB |
 | GET | `/api/movies/{media_type}/{tmdb_id}` | A title's page from TMDB, and how many you own |
 
 ## Roadmap
 
 - [x] Accounts: email confirmation, password reset, two-factor, account lock, delete account
-- [x] Films and TV shows from TMDB, with barcode scanning and DVD / Blu-ray / 4K formats
+- [x] Films and TV shows from TMDB, adding a shelf from one photo, DVD / Blu-ray / 4K formats
 - [x] Shelf, title details, profile stats, profile picture and bio
 - [x] Cloud deployment (single Docker image)
 - [ ] Export your collection (CSV)

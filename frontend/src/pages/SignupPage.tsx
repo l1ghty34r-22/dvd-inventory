@@ -6,7 +6,7 @@ import { ResendConfirmation } from "../components/ResendConfirmation";
 import { Link } from "../router";
 
 const PERKS = [
-  "Search films and TV shows, or scan the barcode on the case",
+  "Search films and TV shows, or add a whole shelf from one photo",
   "See every disc on a shelf, with the story and cast a click away",
   "Track DVD, Blu-ray and 4K copies, and where you keep them",
   "Stats on your genres, decades and formats",

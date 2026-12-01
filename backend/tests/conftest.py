@@ -6,7 +6,8 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app import barcodes, tmdb
+from app import tmdb
+from app.config import settings
 from app.database import Base, get_db
 from app.main import app
 from app.models import User
@@ -78,15 +79,9 @@ def fake_tmdb(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
-def fake_barcodes(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
-    """Tests never call the real barcode service. Add entries to the returned dict."""
-    products: dict[str, str] = {}
-
-    def lookup_product_title(barcode: str) -> str | None:
-        return products.get(barcode)
-
-    monkeypatch.setattr(barcodes, "lookup_product_title", lookup_product_title)
-    return products
+def no_photo_reader(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests never call Claude: photo scanning starts switched off (no key)."""
+    monkeypatch.setattr(settings, "anthropic_api_key", "")
 
 
 @pytest.fixture

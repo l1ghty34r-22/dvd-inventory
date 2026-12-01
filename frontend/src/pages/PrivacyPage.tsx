@@ -25,7 +25,7 @@ export function PrivacyPage() {
         </li>
         <li>
           <strong>Your collection:</strong> the films and TV shows you add, with the format,
-          condition, where you keep each disc, any barcode you scanned, and when you added it.
+          condition, where you keep each disc, and when you added it.
         </li>
         <li>
           <strong>Your profile, if you add one:</strong> a short bio and a profile picture.
@@ -55,8 +55,10 @@ export function PrivacyPage() {
           is sent to TMDB to find films and shows, their covers, cast and details.
         </li>
         <li>
-          <strong>UPCitemdb:</strong> when you scan or type a barcode, the barcode number is sent
-          to UPCitemdb to find the product name.
+          <strong>Anthropic (Claude):</strong> when you add discs from a photo, the photo is sent
+          to Anthropic&apos;s Claude AI to read the titles on the cases. NeverDisc doesn&apos;t
+          keep the photo; it only counts how many you&apos;ve sent today, for the daily limit.
+          Please photograph discs, not people or anything private.
         </li>
         <li>
           <strong>Google (Gmail):</strong> confirmation and password reset emails are sent through
@@ -69,8 +71,8 @@ export function PrivacyPage() {
         </li>
       </ul>
       <p>
-        None of these services receive your password, and the barcode and search lookups are not
-        linked to your name or email.
+        None of these services receive your password, and searches and photos are not linked to
+        your name or email.
       </p>
 
       <h2>Your choices</h2>

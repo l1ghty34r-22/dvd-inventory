@@ -4,16 +4,17 @@ import type { FormEvent, ReactNode } from "react";
 
 import { api, ApiError, CONDITIONS, FORMAT_LABELS } from "../api";
 import type {
-  BarcodeLookup,
   DiscFormat,
   InventoryItem,
   MediaType,
   MovieSearchResult,
   NewInventoryItem,
+  PhotoScanResult,
   TitlePreview,
 } from "../api";
-import { BarcodeScanner } from "./BarcodeScanner";
+import { shrinkPhoto } from "../imageResize";
 import { CaseCover } from "./DvdCase";
+import { PhotoReview } from "./PhotoReview";
 import { TitleBody, TitleHeader } from "./TitleInfo";
 
 function useDebounced(value: string, delayMs: number): string {
@@ -28,8 +29,6 @@ function useDebounced(value: string, delayMs: number): string {
 const kindLabel = (mediaType: MediaType) => (mediaType === "tv" ? "TV series" : "Film");
 const resultKey = (r: { media_type: string; tmdb_id: number | null }) => `${r.media_type}:${r.tmdb_id}`;
 const MANUAL_FORM = "add-by-hand";
-// 8, 12 or 13 digits (spaces and dashes allowed): what a DVD barcode looks like when typed.
-const looksLikeBarcode = (text: string) => /^\d{8,14}$/.test(text.replace(/[\s-]/g, ""));
 
 const FORMATS: { value: DiscFormat; label: string }[] = [
   { value: "dvd", label: "DVD" },
@@ -37,17 +36,18 @@ const FORMATS: { value: DiscFormat; label: string }[] = [
   { value: "uhd", label: "4K Ultra HD" },
 ];
 
-/** A small barcode drawn with bars, for the scan button. */
-function BarcodeIcon() {
-  const bars = [2, 1, 1, 3, 1, 2, 1, 1, 2, 3, 1, 1, 2];
-  let x = 1;
+/** A camera, for the "photo of your shelf" button. */
+function CameraIcon() {
   return (
-    <svg width="26" height="20" viewBox="0 0 30 20" aria-hidden="true" focusable="false">
-      {bars.map((width, i) => {
-        const rect = i % 2 === 0 ? <rect key={i} x={x} y="1" width={width} height="18" rx="0.4" /> : null;
-        x += width + (i % 2 === 0 ? 0 : 0.6);
-        return rect;
-      })}
+    <svg width="24" height="20" viewBox="0 0 24 20" aria-hidden="true" focusable="false">
+      <path
+        d="M3 5.5h3.6L8.4 3h7.2l1.8 2.5H21a1 1 0 0 1 1 1V17a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6.5a1 1 0 0 1 1-1z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+      />
+      <circle cx="12" cy="11.5" r="3.8" fill="none" stroke="currentColor" strokeWidth="1.8" />
     </svg>
   );
 }
@@ -64,14 +64,11 @@ function PlusIcon() {
 /** Three buttons, one per disc format. Picking one adds the title in that format. */
 function FormatPicker({
   label,
-  suggested,
   disabled,
   onPick,
   onCancel,
 }: {
   label: string;
-  /** Read from a scanned barcode's product name; marked so it is the obvious choice. */
-  suggested: DiscFormat | null;
   disabled: boolean;
   onPick: (format: DiscFormat) => void;
   onCancel?: () => void;
@@ -84,10 +81,9 @@ function FormatPicker({
           <button
             key={f.value}
             type="button"
-            className={f.value === suggested ? "format-choice suggested" : "format-choice"}
+            className="format-choice"
             onClick={() => onPick(f.value)}
             disabled={disabled}
-            title={f.value === suggested ? "Suggested from the barcode" : undefined}
           >
             {f.label}
           </button>
@@ -102,7 +98,7 @@ function FormatPicker({
   );
 }
 
-type TitleFields = Omit<NewInventoryItem, "barcode" | "location" | "format">;
+type TitleFields = Omit<NewInventoryItem, "location" | "format">;
 
 interface Target {
   media_type: MediaType;
@@ -126,7 +122,7 @@ export function AddDvdDialog({ open, onClose }: Props) {
 
   return (
     <dialog ref={ref} className="add-dialog" onClose={onClose} aria-labelledby="add-dialog-title">
-      {/* Mounted only while open, so it starts fresh and the camera turns off on close. */}
+      {/* Mounted only while open, so it starts fresh each time. */}
       {open && <AddDvdBody onClose={onClose} />}
     </dialog>
   );
@@ -147,19 +143,57 @@ function AddDvdBody({ onClose }: { onClose: () => void }) {
   // The search result whose "+" was pressed: it shows the format buttons.
   const [pickingKey, setPickingKey] = useState<string | null>(null);
 
-  const [scanning, setScanning] = useState(false);
-  // The barcode that will be saved with the next title added.
-  const [scan, setScan] = useState<BarcodeLookup | null>(null);
   // When set, the left side shows that title's page instead of the search.
   const [target, setTarget] = useState<Target | null>(null);
-  const [showOthers, setShowOthers] = useState(false);
+  // The titles read off a photo, shown for review instead of the search.
+  const [photo, setPhoto] = useState<PhotoScanResult | null>(null);
+  const photoInput = useRef<HTMLInputElement>(null);
 
   const query = useDebounced(term.trim(), 300);
   const search = useQuery({
     queryKey: ["movie-search", query],
     queryFn: () => api.searchMovies(query),
-    enabled: query.length >= 2 && !manual && !target && !looksLikeBarcode(query),
+    enabled: query.length >= 2 && !manual && !target && !photo,
     retry: false,
+  });
+
+  // Whether the photo button shows (the server has a key), and how many photos are left today.
+  const photoStatus = useQuery({
+    queryKey: ["photo-scan-status"],
+    queryFn: api.photoScanStatus,
+    staleTime: 60_000,
+  });
+  const photoEnabled = photoStatus.data?.enabled ?? false;
+  const scansLeft = photoStatus.data?.scans_left ?? 0;
+
+  const readPhoto = useMutation({
+    mutationFn: async (file: File) => api.scanPhoto(await shrinkPhoto(file)),
+    onSuccess: (result) => {
+      setPhoto(result);
+      setTarget(null);
+      queryClient.setQueryData(["photo-scan-status"], {
+        ...photoStatus.data,
+        scans_left: result.scans_left,
+      });
+    },
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: ["photo-scan-status"] }),
+  });
+
+  // Adds every ticked title from the photo review, one after another.
+  const addMany = useMutation({
+    mutationFn: async (items: NewInventoryItem[]) => {
+      const done: InventoryItem[] = [];
+      try {
+        for (const item of items) done.push(await api.addItem(item));
+      } finally {
+        // Keep what did get added, even if one failed part way. Shelf order, at the top.
+        const batch = [...done];
+        if (batch.length) setAdded((list) => [...batch, ...list]);
+        void queryClient.invalidateQueries({ queryKey: ["inventory"] });
+      }
+      return done;
+    },
+    onSuccess: () => setPhoto(null),
   });
   // 503 means the server has no TMDB key, so only typing the details in will work.
   const searchUnavailable = search.error instanceof ApiError && search.error.status === 503;
@@ -171,23 +205,11 @@ function AddDvdBody({ onClose }: { onClose: () => void }) {
     enabled: target !== null,
   });
 
-  const lookup = useMutation({
-    mutationFn: api.lookupBarcode,
-    onSuccess: (info) => {
-      setScan(info);
-      if (info.title_guess) setTerm(info.title_guess);
-      // Go straight to the title the barcode most likely is.
-      if (info.best_match) openTitle(info.best_match);
-    },
-  });
-
   const addItem = useMutation({
     mutationFn: api.addItem,
     onSuccess: (item) => {
       setAdded((list) => [item, ...list]);
       setPickingKey(null);
-      // A barcode belongs to one disc, so do not carry it over to the next title.
-      setScan(null);
       void queryClient.invalidateQueries({ queryKey: ["inventory"] });
     },
   });
@@ -200,13 +222,10 @@ function AddDvdBody({ onClose }: { onClose: () => void }) {
     },
   });
 
-  const barcode = scan?.barcode ?? null;
-  const suggested = scan?.format_guess ?? null;
   const targetAdded = target !== null && addedKeys.includes(resultKey(target));
 
   function openTitle(next: Target) {
     setTarget(next);
-    setShowOthers(false);
     setPickingKey(null);
     addItem.reset();
   }
@@ -229,13 +248,13 @@ function AddDvdBody({ onClose }: { onClose: () => void }) {
       media_type: movie.media_type,
       poster_url: movie.poster_url,
     };
-    addItem.mutate({ ...fields, ...extra, barcode, format });
+    addItem.mutate({ ...fields, ...extra, format });
   }
 
   function addManually(format: DiscFormat) {
     if (!term.trim()) return;
     addItem.mutate(
-      { title: term.trim(), year: year ? Number(year) : null, barcode, format, ...copyDetails },
+      { title: term.trim(), year: year ? Number(year) : null, format, ...copyDetails },
       {
         onSuccess: () => {
           setTerm("");
@@ -246,14 +265,8 @@ function AddDvdBody({ onClose }: { onClose: () => void }) {
   }
 
   function handleSubmit(event: FormEvent) {
-    // Enter in the search box: look up a typed barcode. Adding is done with the format buttons.
+    // Enter in the search box does nothing: adding is done with the format buttons.
     event.preventDefault();
-    if (looksLikeBarcode(term)) lookup.mutate(term.trim());
-  }
-
-  function handleDetected(code: string) {
-    setScanning(false);
-    lookup.mutate(code);
   }
 
   function backToSearch() {
@@ -261,22 +274,25 @@ function AddDvdBody({ onClose }: { onClose: () => void }) {
     addItem.reset();
   }
 
-  function scanAnother() {
-    setTarget(null);
-    setScan(null);
-    addItem.reset();
-    lookup.reset();
-    setScanning(true);
+  function choosePhoto() {
+    readPhoto.reset();
+    addMany.reset();
+    photoInput.current?.click();
   }
 
-  // Other titles the scan could be, for "Not this one?".
-  const others: MovieSearchResult[] = [];
-  if (scan?.best_match) others.push(scan.best_match);
-  others.push(...(scan?.candidates ?? []));
-  const otherMatches = target ? others.filter((o) => resultKey(o) !== resultKey(target)) : [];
+  function photoChosen(file: File | undefined) {
+    if (photoInput.current) photoInput.current.value = ""; // so the same photo can be picked again
+    if (file) readPhoto.mutate(file);
+  }
+
+  function searchFromPhoto(title: string) {
+    setPhoto(null);
+    setManual(false);
+    setTerm(title);
+  }
 
   // The right-hand column only appears once it has something to show.
-  const showSide = target !== null || showManual || added.length > 0;
+  const showSide = target !== null || (showManual && !photo) || added.length > 0;
 
   const addError = addItem.isError && (
     <p className="error">Could not add it: {addItem.error.message}</p>
@@ -289,26 +305,9 @@ function AddDvdBody({ onClose }: { onClose: () => void }) {
         {/* On a title's page, the ways out of it live here, up top. */}
         <div className="add-head-actions">
           {target && (
-            <>
-              <button type="button" className="button secondary head-button" onClick={backToSearch}>
-                ← Back to search
-              </button>
-              {otherMatches.length > 0 && !targetAdded && (
-                <button
-                  type="button"
-                  className="button secondary head-button"
-                  onClick={() => setShowOthers(!showOthers)}
-                  aria-expanded={showOthers}
-                >
-                  {showOthers ? "Hide other matches" : "Not this one?"}
-                </button>
-              )}
-              {targetAdded && (
-                <button type="button" className="button primary head-button" onClick={scanAnother}>
-                  Scan another
-                </button>
-              )}
-            </>
+            <button type="button" className="button secondary head-button" onClick={backToSearch}>
+              ← Back to search
+            </button>
           )}
         </div>
         <button type="button" className="close-button" onClick={onClose} aria-label="Close">
@@ -321,37 +320,33 @@ function AddDvdBody({ onClose }: { onClose: () => void }) {
       <div className={showSide ? "add-body" : "add-body search-only"}>
         {/* Left: find the title and add it */}
         <div className="add-main">
+          {/* Picks a photo: on a phone, the browser offers the camera or the photo library. */}
+          <input
+            ref={photoInput}
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={(e) => photoChosen(e.target.files?.[0])}
+          />
           {target ? (
             <>
-              {scan && (
-                <p className="muted preview-source">
-                  Scanned barcode {scan.barcode}
-                  {scan.product_title && <> · “{scan.product_title}”</>}
-                </p>
-              )}
               {preview.isPending && <p className="muted">Loading…</p>}
               {preview.isError && (
                 <p className="error">Could not load this title: {preview.error.message}</p>
               )}
               {preview.data && <TitleHeader title={preview.data} details={preview.data.details} />}
-
-              {showOthers && otherMatches.length > 0 && (
-                <section className="details-section">
-                  <h3>Other matches</h3>
-                  <ul className="results">
-                    {otherMatches.map((movie) => (
-                      <ResultRow key={resultKey(movie)} movie={movie}>
-                        <button type="button" className="secondary" onClick={() => openTitle(movie)}>
-                          This one
-                        </button>
-                      </ResultRow>
-                    ))}
-                  </ul>
-                </section>
-              )}
-
               {preview.data && <TitleBody details={preview.data.details} />}
             </>
+          ) : photo ? (
+            <PhotoReview
+              result={photo}
+              adding={addMany.isPending}
+              error={addMany.isError ? `Could not add them all: ${addMany.error.message}` : null}
+              onAdd={(items) => addMany.mutate(items)}
+              onSearch={searchFromPhoto}
+              onAnotherPhoto={choosePhoto}
+              onCancel={() => setPhoto(null)}
+            />
           ) : (
             <>
               <form id={MANUAL_FORM} className="add-dialog-fields" onSubmit={handleSubmit}>
@@ -363,20 +358,26 @@ function AddDvdBody({ onClose }: { onClose: () => void }) {
                       type="search"
                       value={term}
                       onChange={(e) => setTerm(e.target.value)}
-                      placeholder={showManual ? "Title" : "Search a title, or type a barcode"}
+                      placeholder={showManual ? "Title" : "Search a film or TV show"}
                       autoFocus
                       autoComplete="off"
                     />
-                    <button
-                      type="button"
-                      className={scanning ? "icon-button active" : "icon-button"}
-                      onClick={() => setScanning(!scanning)}
-                      aria-label={scanning ? "Stop scanning" : "Scan a barcode with the camera"}
-                      aria-pressed={scanning}
-                      title="Scan a barcode"
-                    >
-                      <BarcodeIcon />
-                    </button>
+                    {photoEnabled && (
+                      <button
+                        type="button"
+                        className="icon-button"
+                        onClick={choosePhoto}
+                        disabled={readPhoto.isPending || scansLeft === 0}
+                        aria-label="Add from a photo of your shelf"
+                        title={
+                          scansLeft === 0
+                            ? "No photo scans left today"
+                            : "Photo of your shelf (spines) or a cover"
+                        }
+                      >
+                        <CameraIcon />
+                      </button>
+                    )}
                   </div>
                   {!searchUnavailable && (
                     <button
@@ -407,28 +408,19 @@ function AddDvdBody({ onClose }: { onClose: () => void }) {
                 )}
               </form>
 
-              {scanning && (
-                <div className="scanner-slot">
-                  <BarcodeScanner onDetected={handleDetected} onCancel={() => setScanning(false)} />
-                </div>
-              )}
-
-              <div className="barcode-messages" aria-live="polite">
-                {looksLikeBarcode(term) && !lookup.isPending && !scan && (
-                  <p className="muted">Press Enter to look up barcode {term.trim()}.</p>
+              <div className="photo-messages" aria-live="polite">
+                {readPhoto.isPending && (
+                  <p className="photo-reading">
+                    <span className="spinner" aria-hidden="true" /> Reading your photo… this takes
+                    a few seconds.
+                  </p>
                 )}
-                {lookup.isPending && <p className="muted">Looking up the barcode…</p>}
-                {lookup.isError && <p className="error">{lookup.error.message}</p>}
-                {scan && !lookup.isPending && (
-                  <p className="muted">
-                    {scan.lookup_error
-                      ? `${scan.lookup_error} Type the title instead; the barcode is saved with it.`
-                      : scan.product_title
-                        ? `Barcode ${scan.barcode} is “${scan.product_title}”. Pick the right title; the barcode is saved with it.`
-                        : `Barcode ${scan.barcode} isn't in the barcode database. Search for the title; the barcode is saved with it.`}{" "}
-                    <button type="button" className="text-button" onClick={() => setScan(null)}>
-                      Forget barcode
-                    </button>
+                {readPhoto.isError && <p className="error">{readPhoto.error.message}</p>}
+                {photoEnabled && !readPhoto.isPending && !term.trim() && !showManual && (
+                  <p className="muted small-note">
+                    {scansLeft > 0
+                      ? "Tip: tap the camera and take a photo of your shelf to add a whole row of discs at once."
+                      : `You've used today's ${photoStatus.data?.daily_limit} photo scans. Search by title, or try again tomorrow.`}
                   </p>
                 )}
               </div>
@@ -471,7 +463,6 @@ function AddDvdBody({ onClose }: { onClose: () => void }) {
                               picking && (
                                 <FormatPicker
                                   label="Add as:"
-                                  suggested={suggested}
                                   disabled={addItem.isPending}
                                   onPick={(format) => addTitle(movie, format)}
                                   onCancel={() => setPickingKey(null)}
@@ -506,7 +497,7 @@ function AddDvdBody({ onClose }: { onClose: () => void }) {
         {showSide && (
         <aside className="add-side" aria-label="Your copy and what you added to your shelf">
           {/* On a title's page or in hand entry: how to add it, with condition and shelf. */}
-          {(preview.data || (showManual && !target)) && (
+          {(preview.data || (showManual && !target && !photo)) && (
             <section className="side-add" aria-live="polite">
               <h3>{target ? "Add to my collection" : "Add it by hand"}</h3>
               {target && preview.data && (
@@ -552,7 +543,6 @@ function AddDvdBody({ onClose }: { onClose: () => void }) {
                     ? "Add another copy as:"
                     : "Add as:"
                 }
-                suggested={suggested}
                 disabled={addItem.isPending || (!target && !term.trim())}
                 onPick={(format) =>
                   target && preview.data
@@ -560,7 +550,6 @@ function AddDvdBody({ onClose }: { onClose: () => void }) {
                     : addManually(format)
                 }
               />
-              {barcode && <p className="muted small-note">Barcode {barcode} is saved with it.</p>}
               {addError}
             </section>
           )}

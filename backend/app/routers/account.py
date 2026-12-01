@@ -11,7 +11,7 @@ from app import emails, mailer
 from app.config import settings
 from app.deps import CurrentUser, DbSession
 from app.links import aware, hash_token, site_url
-from app.models import EmailVerification, PasswordReset, User
+from app.models import EmailVerification, PasswordReset, PhotoScan, User
 from app.schemas import DeleteAccount, Message, ResendVerification, Token, VerifyEmail
 from app.security import create_access_token, verify_password
 
@@ -133,6 +133,7 @@ def delete_account(payload: DeleteAccount, user: CurrentUser, db: DbSession) -> 
 
     db.execute(delete(EmailVerification).where(EmailVerification.user_id == user.id))
     db.execute(delete(PasswordReset).where(PasswordReset.user_id == user.id))
+    db.execute(delete(PhotoScan).where(PhotoScan.user_id == user.id))
     db.delete(user)  # also removes the shelf and profile picture
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

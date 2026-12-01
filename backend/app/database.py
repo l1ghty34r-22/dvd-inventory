@@ -65,11 +65,6 @@ def upgrade_schema(bind: Engine) -> None:
 
         if "inventory_items" in tables:
             columns = {column["name"] for column in inspector.get_columns("inventory_items")}
-            if "barcode" not in columns:
-                conn.execute(text("ALTER TABLE inventory_items ADD COLUMN barcode VARCHAR(13)"))
-                conn.execute(
-                    text("CREATE INDEX ix_inventory_items_barcode ON inventory_items (barcode)")
-                )
             if "format" not in columns:
                 conn.execute(
                     text(
