@@ -4,8 +4,9 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Re
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import select
 
-from app import lockout, ratelimit, two_factor
-from app.deps import CurrentUser, DbSession
+from app import demo, lockout, ratelimit, two_factor
+from app.config import settings
+from app.deps import CurrentUser, DbSession, no_demo
 from app.models import User
 from app.ratelimit import per_ip, per_user
 from app.schemas import (
@@ -28,6 +29,7 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 # Changing email, password or two-factor needs the password: limit tries per user, so a stolen
 # login token can't be used to guess it.
 ACCOUNT_CHANGES = Depends(per_user("account", 10, 900))
+NO_DEMO = Depends(no_demo)
 
 # The log-in page looks for this exact message to show the code box.
 TWO_FACTOR_REQUIRED = "Two-factor code required"
@@ -115,6 +117,22 @@ def login(
     return Token(access_token=create_access_token(user.id, user.token_version or 0))
 
 
+@router.post(
+    "/demo",
+    response_model=Token,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(per_ip("demo", 5, 3600))],
+)
+def start_demo(db: DbSession) -> Token:
+    """Make a fresh demo account with a sample shelf and log straight in (see app/demo.py)."""
+    if not settings.demo_enabled:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "The demo is switched off.")
+    # In total as well as per address: each demo account can send a few paid-for photos.
+    ratelimit.check("demo-all", "everyone", 200, 86400)
+    user = demo.create(db)
+    return Token(access_token=create_access_token(user.id, user.token_version or 0))
+
+
 def _fail(user: User, db, message: str) -> None:
     """Count a wrong password or code, then refuse (with the lock message if it just locked)."""
     locked = lockout.record_failure(user)
@@ -133,7 +151,7 @@ def me(user: CurrentUser) -> User:
     return user
 
 
-@router.post("/email", response_model=Message, dependencies=[ACCOUNT_CHANGES])
+@router.post("/email", response_model=Message, dependencies=[NO_DEMO, ACCOUNT_CHANGES])
 def change_email(
     payload: EmailChange,
     user: CurrentUser,
@@ -160,7 +178,7 @@ def change_email(
     )
 
 
-@router.post("/password", response_model=Token, dependencies=[ACCOUNT_CHANGES])
+@router.post("/password", response_model=Token, dependencies=[NO_DEMO, ACCOUNT_CHANGES])
 def change_password(payload: PasswordChange, user: CurrentUser, db: DbSession) -> Token:
     """Change the password and sign out every other device. Returns a fresh token for this one."""
     _check_password(user, payload.current_password)
@@ -172,7 +190,7 @@ def change_password(payload: PasswordChange, user: CurrentUser, db: DbSession) -
     return Token(access_token=create_access_token(user.id, user.token_version))
 
 
-@router.post("/2fa/setup", response_model=TwoFactorSetup, dependencies=[ACCOUNT_CHANGES])
+@router.post("/2fa/setup", response_model=TwoFactorSetup, dependencies=[NO_DEMO, ACCOUNT_CHANGES])
 def start_two_factor(payload: PasswordConfirm, user: CurrentUser, db: DbSession) -> TwoFactorSetup:
     """Make a new secret to scan. It only takes effect once confirmed with /2fa/enable."""
     _check_password(user, payload.password)
@@ -187,7 +205,7 @@ def start_two_factor(payload: PasswordConfirm, user: CurrentUser, db: DbSession)
     )
 
 
-@router.post("/2fa/enable", response_model=RecoveryCodes, dependencies=[ACCOUNT_CHANGES])
+@router.post("/2fa/enable", response_model=RecoveryCodes, dependencies=[NO_DEMO, ACCOUNT_CHANGES])
 def enable_two_factor(payload: TwoFactorCode, user: CurrentUser, db: DbSession) -> RecoveryCodes:
     """Turn 2FA on once the app shows a matching code. Returns the recovery codes, once."""
     if user.totp_enabled:
@@ -207,7 +225,7 @@ def enable_two_factor(payload: TwoFactorCode, user: CurrentUser, db: DbSession) 
     return RecoveryCodes(recovery_codes=codes)
 
 
-@router.post("/2fa/disable", response_model=UserOut, dependencies=[ACCOUNT_CHANGES])
+@router.post("/2fa/disable", response_model=UserOut, dependencies=[NO_DEMO, ACCOUNT_CHANGES])
 def disable_two_factor(payload: TwoFactorDisable, user: CurrentUser, db: DbSession) -> User:
     _check_password(user, payload.password)
     if not user.totp_enabled:

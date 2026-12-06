@@ -19,6 +19,9 @@ class Settings(BaseSettings):
     anthropic_api_key: str = ""
     photo_scan_model: str = "claude-opus-5-5"
     photo_scans_per_day: int = 20
+    # "Try the demo" accounts (app/demo.py): on or off, and their smaller photo allowance.
+    demo_enabled: bool = True
+    demo_photo_scans: int = 3
     # Photos read at the same time (each takes 10 s or more); more wait their turn in a queue.
     photo_scan_workers: int = 2
     # Limits on how often one IP address or user may call sensitive or costly endpoints.

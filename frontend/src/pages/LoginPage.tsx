@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 
 import { ApiError, EMAIL_NOT_VERIFIED, TWO_FACTOR_REQUIRED } from "../api";
 import { useAuth } from "../auth";
+import { DemoButton } from "../components/DemoButton";
 import { ResendConfirmation } from "../components/ResendConfirmation";
 import { Link } from "../router";
 
@@ -130,6 +131,10 @@ export function LoginPage() {
         <p className="auth-switch">
           New to NeverDisc? <Link to="/signup">Create an account</Link>
         </p>
+        <div className="login-demo">
+          <span className="muted">Just looking around?</span>
+          <DemoButton className="text-button">Try the demo</DemoButton>
+        </div>
       </div>
       <Link to="/" className="text-button back-link">
         ← Back to the home page

@@ -5,6 +5,7 @@ import { api, BIO_MAX } from "../api";
 import type { TwoFactorSetup } from "../api";
 import { useAuth } from "../auth";
 import { Avatar } from "../components/Avatar";
+import { DemoBanner } from "../components/DemoButton";
 import { squareJpeg } from "../imageResize";
 import { Link, navigate } from "../router";
 
@@ -518,6 +519,7 @@ function TwoFactorSettings() {
 }
 
 export function SettingsPage() {
+  const { user } = useAuth();
   return (
     <main className="settings">
       {/* Same two columns as the sections: the back link on the left, the title over the fields. */}
@@ -527,11 +529,25 @@ export function SettingsPage() {
         </Link>
         <h1>Settings</h1>
       </div>
+      <DemoBanner />
       <ProfileSettings />
-      <EmailSettings />
-      <PasswordSettings />
-      <TwoFactorSettings />
-      <DeleteAccountSettings />
+      {user?.is_demo ? (
+        <Section
+          title="Account"
+          intro="Email, password, two-factor and deleting the account aren't available in the demo."
+        >
+          <p className="muted">
+            The demo account is deleted automatically 24 hours after it was made.
+          </p>
+        </Section>
+      ) : (
+        <>
+          <EmailSettings />
+          <PasswordSettings />
+          <TwoFactorSettings />
+          <DeleteAccountSettings />
+        </>
+      )}
     </main>
   );
 }

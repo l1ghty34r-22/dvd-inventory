@@ -49,6 +49,9 @@ class User(Base):
     failed_logins: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
+    # A throwaway account from "Try the demo" (app/demo.py): no password, deleted after a day.
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+
     items: Mapped[list["InventoryItem"]] = relationship(
         back_populates="owner", cascade="all, delete-orphan"
     )

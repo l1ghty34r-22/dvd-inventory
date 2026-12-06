@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { DiscIcon } from "../components/AppIcon";
+import { DemoBanner } from "../components/DemoButton";
 import { Link } from "../router";
 import { CollectionTab } from "./CollectionTab";
 import { ExploreTab } from "./ExploreTab";
@@ -25,6 +26,7 @@ const TABS: { id: Tab; label: ReactNode; to: string }[] = [
 export function DashboardPage({ tab }: { tab: Tab }) {
   return (
     <main className="dashboard">
+      <DemoBanner />
       {/* The tabs are links, so each has its own address and survives a refresh. */}
       <nav className="tabs" aria-label="Dashboard">
         {TABS.map((t) => (

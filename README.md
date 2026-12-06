@@ -10,6 +10,11 @@ GitHub Actions.
 ## What's in it
 
 - **Home page** explaining the app, with separate **Log in** and **Create account** pages.
+- **Try the demo** (home page and log-in page): opens a fresh demo account with a sample shelf of
+  16 films and TV shows, no sign-up. Each click gets its own account, so visitors never see each
+  other's changes. Demo accounts can't change email, password or two-factor, get 3 photos a day,
+  and are deleted after 24 hours (old ones are cleared out whenever a new demo starts; see
+  `app/demo.py`).
 - **Collection:** your discs on a shelf, searchable by title. Click a case for the
   poster (with a DVD / Blu-ray / 4K ribbon), story, cast, and **Your copy** (format, where it
   is, condition), which save as you change them. The bin removes a disc.
@@ -86,6 +91,8 @@ Copy `.env.example` to `.env` (never commit the real one) and fill in what you n
 | `ANTHROPIC_API_KEY` | Optional. Turns on adding discs from a photo (Claude reads the spines). Every photo is billed to this key. |
 | `PHOTO_SCAN_MODEL` | The Claude model that reads photos. Default `claude-opus-5-5`; `claude-haiku-5-5` is much cheaper. |
 | `PHOTO_SCANS_PER_DAY` | Photos each user may send in 24 hours. Default 20. |
+| `DEMO_ENABLED` | The "Try the demo" button. Default on. |
+| `DEMO_PHOTO_SCANS` | Photos a demo account may send in 24 hours. Default 3. |
 | `PHOTO_SCAN_WORKERS` | Photos read at the same time; more wait in a queue. Default 2. |
 | `RATE_LIMITS_ENABLED` | Limits per IP address and per user (see below). Default on. |
 | `CLIENT_IP_HEADER` | Optional: the header your host puts the visitor's real IP address in, e.g. `CF-Connecting-IP`. |
@@ -225,6 +232,7 @@ today; moving to Redis means writing one class each, with no change to the route
 | Changing email, password, two-factor, deleting the account | user | 10 per 15 minutes |
 | Searching titles / trending | user | 120 / 60 a minute |
 | Sending photos | user | 10 per 10 minutes (and 20 a day) |
+| Starting a demo | IP / everyone | 5 an hour / 200 a day |
 
 Per-address limits are generous on purpose: people on one network (an office, a phone carrier)
 can share an address. The visitor's address is taken from `CLIENT_IP_HEADER` if set, then
@@ -273,6 +281,8 @@ backend/
     photo_scan.py      reading titles off a photo of spines (Claude), matching them on TMDB
     photo_jobs.py      photo scans as background jobs: queue, worker threads, results
     catalog.py         TMDB titles as API results, with how many copies you own
+    demo.py            "Try the demo" accounts: the sample shelf, and clearing out old ones
+    users.py           deleting a user and everything that belongs to them
     routers/
       auth.py          sign-up, log-in, me, change email and password, two-factor
       account.py       email confirmation, delete account
@@ -305,6 +315,7 @@ frontend/
 | POST | `/api/auth/register` | Create an account and email a confirmation link |
 | POST | `/api/auth/verify-email` | Confirm an email from its link; returns a login token |
 | POST | `/api/auth/resend-verification` | Send a new confirmation link (same answer for any email) |
+| POST | `/api/auth/demo` | Start a fresh demo account with a sample shelf; returns a login token |
 | POST | `/api/auth/login` | Log in (OAuth2 password form, plus `otp` when two-factor is on) |
 | GET | `/api/auth/me` | Current user |
 | POST | `/api/auth/forgot-password` | Email a one-time reset link (same answer for any email) |

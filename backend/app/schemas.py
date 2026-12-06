@@ -31,6 +31,7 @@ class UserOut(BaseModel):
     email_verified: bool = True
     bio: str | None = None
     avatar_url: str | None = None
+    is_demo: bool = False
 
 
 BIO_MAX = 300

@@ -6,6 +6,8 @@ export interface User {
   bio: string | null;
   /** Address of the profile picture, or null for none. */
   avatar_url: string | null;
+  /** A throwaway "Try the demo" account: no password, deleted after a day. */
+  is_demo: boolean;
 }
 
 export const BIO_MAX = 300;
@@ -250,6 +252,9 @@ export const api = {
       method: "POST",
       body: new URLSearchParams(otp ? { username: email, password, otp } : { username: email, password }),
     }),
+
+  /** Makes a fresh demo account with a sample shelf, and returns its login token. */
+  startDemo: () => request<{ access_token: string }>("/auth/demo", { method: "POST" }),
 
   forgotPassword: (email: string) =>
     request<{ message: string }>("/auth/forgot-password", json("POST", { email })),

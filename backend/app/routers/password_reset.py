@@ -47,7 +47,7 @@ def forgot_password(
         )
     site = site_url(request)
     user = db.scalar(select(User).where(User.email == payload.email.lower()))
-    if user is None:
+    if user is None or user.is_demo:  # demo accounts never get a password
         return {"message": SENT_MESSAGE}
 
     latest = db.scalar(

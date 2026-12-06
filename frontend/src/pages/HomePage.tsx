@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { useAuth } from "../auth";
+import { DemoButton } from "../components/DemoButton";
 import { Link } from "../router";
 
 const FEATURES = [
@@ -49,12 +50,15 @@ export function HomePage() {
               <Link to="/signup" className="button primary large">
                 Create a free account
               </Link>
-              <Link to="/login" className="button secondary large">
-                Log in
-              </Link>
+              <DemoButton className="button secondary large" />
             </>
           )}
         </div>
+        {!user && (
+          <p className="muted demo-hint">
+            The demo opens a sample shelf you can change freely. No sign-up needed.
+          </p>
+        )}
       </section>
 
       <ul className="features">

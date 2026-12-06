@@ -5,16 +5,17 @@ import secrets
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
-from sqlalchemy import delete, select, update
+from sqlalchemy import select, update
 
 from app import emails, mailer
 from app.config import settings
-from app.deps import CurrentUser, DbSession
+from app.deps import CurrentUser, DbSession, no_demo
 from app.links import aware, hash_token, site_url
-from app.models import EmailVerification, PasswordReset, PhotoScanJob, User
+from app.models import EmailVerification, User
 from app.ratelimit import per_ip, per_user
 from app.schemas import DeleteAccount, Message, ResendVerification, Token, VerifyEmail
 from app.security import create_access_token, verify_password
+from app.users import delete_user
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 log = logging.getLogger("neverdisc.verify")
@@ -131,7 +132,7 @@ def resend_verification(
 @router.post(
     "/delete-account",
     status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[Depends(per_user("account", 10, 900))],
+    dependencies=[Depends(no_demo), Depends(per_user("account", 10, 900))],
 )
 def delete_account(payload: DeleteAccount, user: CurrentUser, db: DbSession) -> Response:
     """Delete the account and everything in it. Needs the password (and a 2FA code if on)."""
@@ -142,9 +143,6 @@ def delete_account(payload: DeleteAccount, user: CurrentUser, db: DbSession) -> 
     if user.totp_enabled and not (payload.code and _use_second_factor(user, payload.code)):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Incorrect two-factor code")
 
-    db.execute(delete(EmailVerification).where(EmailVerification.user_id == user.id))
-    db.execute(delete(PasswordReset).where(PasswordReset.user_id == user.id))
-    db.execute(delete(PhotoScanJob).where(PhotoScanJob.user_id == user.id))
-    db.delete(user)  # also removes the shelf and profile picture
+    delete_user(db, user)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

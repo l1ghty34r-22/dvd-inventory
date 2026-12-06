@@ -2,7 +2,6 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, 
 from sqlalchemy import func, select
 
 from app import catalog, photo_jobs, photo_scan, tmdb
-from app.config import settings
 from app.deps import CurrentUser, DbSession
 from app.models import InventoryItem, Movie
 from app.ratelimit import per_user
@@ -59,8 +58,8 @@ def photo_scan_status(user: CurrentUser, db: DbSession) -> PhotoScanStatus:
     """Whether photo scanning is available, and how many photos the user has left today."""
     return PhotoScanStatus(
         enabled=photo_scan.is_configured(),
-        daily_limit=settings.photo_scans_per_day,
-        scans_left=photo_jobs.scans_left(db, user.id),
+        daily_limit=photo_jobs.daily_limit(user),
+        scans_left=photo_jobs.scans_left(db, user),
     )
 
 
@@ -82,10 +81,10 @@ def scan_photo(user: CurrentUser, db: DbSession, photo: UploadFile = File(...)) 
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE, "Photo scanning isn't set up on this server."
         )
-    if photo_jobs.scans_left(db, user.id) <= 0:
+    if photo_jobs.scans_left(db, user) <= 0:
         raise HTTPException(
             status.HTTP_429_TOO_MANY_REQUESTS,
-            f"You've used your {settings.photo_scans_per_day} photo scans for today. "
+            f"You've used your {photo_jobs.daily_limit(user)} photo scans for today. "
             "Try again tomorrow, or search by title.",
         )
     data = photo.file.read(MAX_PHOTO_BYTES + 1)
@@ -99,7 +98,7 @@ def scan_photo(user: CurrentUser, db: DbSession, photo: UploadFile = File(...)) 
 
     job = photo_jobs.start(db, user.id, data, photo.content_type)
     return PhotoScanJobOut(
-        id=job.id, status=job.status, scans_left=photo_jobs.scans_left(db, user.id)
+        id=job.id, status=job.status, scans_left=photo_jobs.scans_left(db, user)
     )
 
 
@@ -114,7 +113,7 @@ def photo_scan_job(job_id: str, user: CurrentUser, db: DbSession) -> PhotoScanJo
     job = photo_jobs.get_own(db, user.id, job_id)
     if job is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Photo scan not found")
-    left = photo_jobs.scans_left(db, user.id)
+    left = photo_jobs.scans_left(db, user)
     return PhotoScanJobOut(
         id=job.id,
         status=job.status,

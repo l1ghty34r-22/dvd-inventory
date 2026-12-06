@@ -28,7 +28,7 @@ from sqlalchemy.orm import Session
 from app import catalog, database, photo_scan
 from app.config import settings
 from app.links import aware
-from app.models import PhotoScanJob
+from app.models import PhotoScanJob, User
 from app.schemas import PhotoScanTitle
 
 log = logging.getLogger(__name__)
@@ -60,16 +60,21 @@ class ThreadRunner:
 runner: Runner = ThreadRunner(settings.photo_scan_workers)
 
 
-def scans_left(db: Session, user_id: int) -> int:
+def daily_limit(user: User) -> int:
+    """Photos a day: demo accounts get a few, since every photo is paid for."""
+    return settings.demo_photo_scans if user.is_demo else settings.photo_scans_per_day
+
+
+def scans_left(db: Session, user: User) -> int:
     since = datetime.now(UTC) - ALLOWANCE_WINDOW
     used = db.scalar(
         select(func.count(PhotoScanJob.id)).where(
-            PhotoScanJob.user_id == user_id,
+            PhotoScanJob.user_id == user.id,
             PhotoScanJob.created_at >= since,
             PhotoScanJob.status != "failed",
         )
     )
-    return max(settings.photo_scans_per_day - (used or 0), 0)
+    return max(daily_limit(user) - (used or 0), 0)
 
 
 def start(db: Session, user_id: int, image: bytes, media_type: str) -> PhotoScanJob:
