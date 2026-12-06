@@ -7,7 +7,7 @@ The plain-text part is for apps that don't show HTML.
 
 from html import escape
 
-ACCENT = "#4338ca"
+ACCENT = "#d6286f"  # the site's neon pink, a shade deeper so white text reads on it
 INK = "#16171d"
 MUTED = "#5d6070"
 LINE = "#e3e5ea"

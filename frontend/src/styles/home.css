@@ -110,7 +110,7 @@
   margin: 0 auto 2rem;
   padding: 0.85rem 1rem;
   text-align: center;
-  background: #ecfdf3;
-  border: 1px solid #abefc6;
+  background: var(--success-soft);
+  border: 1px solid var(--success-line);
   border-radius: 10px;
 }

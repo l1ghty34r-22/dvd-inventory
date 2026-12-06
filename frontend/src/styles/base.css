@@ -1,26 +1,49 @@
 /* Colours, type, form controls and buttons used everywhere. */
 
-/* Look: clean and white. One indigo accent for actions, links and the chart bars.
-  The DVD cases on their shelf are still the one loud element on the collection page. */
+/* Look: "Late Show", an after-hours video store. Deep purple, neon pink for actions and links,
+  cyan as the second neon. Finishing touches (glows, scanlines, VCR labels) are in cinema.css. */
 :root {
-  --bg: #ffffff;
-  --surface: #f6f7f9;
-  --surface-strong: #eceef2;
-  --ink: #16171d;
-  --muted: #5d6070;
-  --faint: #8a8d9b;
-  --line: #e3e5ea;
-  --accent: #4338ca;
-  --accent-hover: #3730a3;
-  --accent-soft: #eef0ff;
-  --case: #1d1e26;
-  --ledge: #d8d2c6;
-  --ledge-shadow: #b9b2a3;
-  --danger: #b42318;
-  --danger-soft: #fef3f2;
-  --confirm: #067647;
+  --bg: #120d24;
+  --surface: #1b1533;
+  --surface-strong: #261d45;
+  --ink: #f3eefe;
+  --muted: #a99cc9;
+  --faint: #7a6d9c;
+  --line: #2d2450;
+  --accent: #ff3d8b;
+  --accent-hover: #ff5c9f;
+  --accent-soft: #3a1638;
+  --neon-2: #3ee8f0;
+  --case: #07050f;
+  --ledge: #3a2f6b;
+  --ledge-shadow: #1c1538;
+  --danger: #ff6b6b;
+  --danger-soft: #3a1426;
+  --confirm: #3ee8b0;
   --radius: 10px;
-  color-scheme: light;
+  --line-strong: #3d3266;
+  --on-accent: #ffffff;
+  --on-accent-muted: #f6dcff;
+  --accent-deep: #5b1fa8;
+  --tick: #3ee8f0;
+  --success-soft: #0f2a2a;
+  --success-line: #1f5a55;
+  --success-soft-strong: #143838;
+  --success-line-strong: #2a8078;
+  --warn-soft: #2e2440;
+  --warn-line: #5a4a7a;
+  --danger-line: #6b2440;
+  --backdrop: #07051099;
+  --bar-bg: #3ee8f0;
+  --bar-ink: #120d24;
+  --bar-muted: #1f4a55;
+  --header-bg: #0d0a1ccc;
+  --font-display: "Righteous", "Bricolage Grotesque", sans-serif;
+  --font-vcr: "VT323", ui-monospace, monospace;
+  --display-weight: 400;
+  --display-tracking: 0.01em;
+  --display-case: none;
+  color-scheme: dark;
   font-family: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
   font-size: 16px;
   line-height: 1.5;
@@ -55,8 +78,10 @@ h2,
 h3 {
   margin: 0;
   line-height: 1.15;
-  letter-spacing: -0.02em;
-  font-weight: 700;
+  letter-spacing: var(--display-tracking);
+  font-weight: var(--display-weight, 700);
+  font-family: var(--font-display);
+  text-transform: var(--display-case);
 }
 
 h1 {
@@ -120,7 +145,7 @@ textarea {
   font-size: 16px;
   color: var(--ink);
   background: var(--bg);
-  border: 1px solid #cfd2da;
+  border: 1px solid var(--line-strong);
   border-radius: 8px;
 }
 
@@ -173,7 +198,7 @@ button:disabled {
 
 .primary {
   padding: 0.6rem 1.1rem;
-  color: #fff;
+  color: var(--on-accent);
   background: var(--accent);
   border: 1px solid var(--accent);
 }
@@ -186,7 +211,7 @@ button:disabled {
   padding: 0.5rem 0.95rem;
   color: var(--ink);
   background: var(--bg);
-  border: 1px solid #cfd2da;
+  border: 1px solid var(--line-strong);
 }
 
 .secondary:hover:not(:disabled) {
@@ -227,7 +252,7 @@ textarea {
   padding: 0.5rem 0.95rem;
   color: var(--danger);
   background: var(--bg);
-  border: 1px solid #f3c4bf;
+  border: 1px solid var(--danger-line);
 }
 
 .button.danger-outline:hover {

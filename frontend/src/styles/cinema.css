@@ -1,0 +1,160 @@
+/* "Late Show" finishing touches: neon glows, a faint VHS scanline, VCR-style labels.
+   Colours come from the tokens in base.css. */
+
+/* The page: neon light spilling in from the top corners, and faint scanlines over everything. */
+body {
+  background:
+    radial-gradient(circle at 12% 0%, #ff3d8b2e, transparent 40%),
+    radial-gradient(circle at 92% 8%, #3ee8f022, transparent 38%),
+    var(--bg);
+  background-attachment: fixed;
+}
+
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  pointer-events: none;
+  background: repeating-linear-gradient(180deg, transparent 0 2px, #ffffff06 2px 3px);
+}
+
+::selection {
+  color: #fff;
+  background: #ff3d8b99;
+}
+
+html {
+  scrollbar-color: var(--line-strong) var(--bg);
+}
+
+/* Header: a neon tube along the bottom edge, pink fading to cyan. */
+.site-header {
+  position: relative;
+  border-bottom-color: transparent;
+}
+
+.site-header::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: linear-gradient(90deg, #ff3d8b, #a64dff 50%, #3ee8f0);
+  box-shadow:
+    0 0 8px #ff3d8b80,
+    0 0 18px #3ee8f040;
+}
+
+.brand {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 1.2rem;
+  letter-spacing: 0.01em;
+  text-shadow: 0 0 12px #ff3d8b66;
+}
+
+/* Headings glow faintly, like a sign; the home page's big one glows like neon tubing. */
+h1 {
+  text-shadow: 0 0 22px #ff3d8b40;
+}
+
+.hero h1 {
+  color: #fff6fb;
+  text-shadow:
+    0 0 6px #ff3d8bcc,
+    0 0 22px #ff3d8b80,
+    0 0 48px #ff3d8b40;
+}
+
+/* VCR on-screen display: the little label above the home page title. */
+.eyebrow {
+  font-family: var(--font-vcr);
+  font-size: 1.35rem;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  color: var(--neon-2);
+  text-shadow: 0 0 10px #3ee8f080;
+}
+
+.eyebrow::before {
+  content: "▶ PLAY  ";
+  white-space: pre;
+}
+
+/* Buttons light up. */
+.primary {
+  box-shadow: 0 0 0 #0000;
+  transition:
+    background 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.primary:hover:not(:disabled) {
+  box-shadow:
+    0 0 14px #ff3d8b99,
+    0 0 32px #ff3d8b40;
+}
+
+.secondary:hover:not(:disabled) {
+  border-color: var(--neon-2);
+  box-shadow: 0 0 12px #3ee8f040;
+}
+
+/* The tab you're on has a glowing underline. */
+.tab[aria-current="page"] {
+  text-shadow: 0 0 10px #ff3d8b80;
+}
+
+/* Home feature cards catch the light on hover. */
+.features li {
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.features li:hover {
+  border-color: #ff3d8b80;
+  box-shadow: 0 0 24px #ff3d8b26;
+}
+
+/* The shelf: a cyan strip light along each ledge, and a picked-up case glows. */
+.slot-ledge,
+.empty-ledge {
+  box-shadow:
+    0 5px 0 var(--ledge-shadow),
+    0 9px 18px -6px #3ee8f055;
+}
+
+.slot-button:hover .case,
+.slot-button:focus-visible .case {
+  box-shadow:
+    0 0 0 1px #3ee8f066,
+    0 10px 26px #ff3d8b55;
+}
+
+/* Profile numbers read like a VCR tape counter. */
+.stat-tile dd {
+  font-family: var(--font-vcr);
+  font-size: 2.4rem;
+  font-weight: 400;
+  line-height: 1;
+  color: var(--neon-2);
+  text-shadow: 0 0 10px #3ee8f066;
+}
+
+/* Explore's bookcase: dark walnut with a pink light at the top of the back panel. */
+.bookcase {
+  --wood: #5b3a29;
+  --wood-dark: #3d2619;
+  --wood-light: #7a5038;
+  --wood-back: #1d1633;
+  background:
+    radial-gradient(ellipse 80% 40% at 50% 0%, #ff3d8b33, transparent 70%),
+    linear-gradient(180deg, #2a1f4a, var(--wood-back) 30%);
+}
+
+.bookcase-empty {
+  color: var(--muted);
+}

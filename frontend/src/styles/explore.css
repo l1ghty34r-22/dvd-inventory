@@ -333,9 +333,9 @@
     align-items: center;
     gap: 0.75rem;
     padding: 0.55rem 0.9rem 0.55rem 0.6rem;
-    color: #fff;
+    color: var(--bar-ink);
     text-align: left;
-    background: #1d1e26;
+    background: var(--bar-bg);
     border-radius: 14px;
     box-shadow: 0 10px 24px #16172059;
     animation: bar-up 250ms ease-out;
@@ -376,7 +376,7 @@
 
   .shelf-bar-text span {
     overflow: hidden;
-    color: #c9cbd6;
+    color: var(--bar-muted);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -386,8 +386,8 @@
     padding: 0.35rem 0.8rem;
     font-size: 0.85rem;
     font-weight: 700;
-    color: #1d1e26;
-    background: #fff;
+    color: var(--bar-bg);
+    background: var(--bar-ink);
     border-radius: 999px;
   }
 
@@ -396,7 +396,7 @@
     inset: 0;
     z-index: 40;
     display: block;
-    background: #16172066;
+    background: var(--backdrop);
   }
 
   .shelf-panel {

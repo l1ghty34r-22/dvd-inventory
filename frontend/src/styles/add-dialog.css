@@ -13,7 +13,7 @@
 
 .add-dialog::backdrop,
 .details-dialog::backdrop {
-  background: #16172066;
+  background: var(--backdrop);
 }
 
 .add-dialog {
@@ -162,7 +162,7 @@ button.results-title:hover strong {
   width: 2.9rem;
   color: var(--ink);
   background: var(--bg);
-  border: 1px solid #cfd2da;
+  border: 1px solid var(--line-strong);
   border-radius: 8px;
 }
 
@@ -325,7 +325,7 @@ button.results-title:hover strong {
   flex: none;
   width: 1.85rem;
   height: 1.85rem;
-  color: #fff;
+  color: var(--on-accent);
   background: var(--accent);
   border-radius: 50%;
 }
@@ -353,7 +353,7 @@ button.results-title:hover strong {
   font-weight: 600;
   line-height: 1.5;
   color: var(--confirm);
-  background: #ecfdf3;
+  background: var(--success-soft);
   border-radius: 999px;
 }
 
@@ -400,8 +400,8 @@ button.results-title:hover strong {
 
 @keyframes added-flash {
   from {
-    background: #d1fadf;
-    border-color: #75e0a7;
+    background: var(--success-soft-strong);
+    border-color: var(--success-line-strong);
   }
 }
 
@@ -460,7 +460,7 @@ button.results-title:hover strong {
 }
 
 .format-choice:hover:not(:disabled) {
-  color: #fff;
+  color: var(--on-accent);
   background: var(--accent);
 }
 

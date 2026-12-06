@@ -80,7 +80,7 @@
 
 .status-pill.on {
   color: var(--confirm);
-  background: #ecfdf3;
+  background: var(--success-soft);
 }
 
 .status-pill.off {
@@ -165,7 +165,7 @@
 .delete-form {
   padding: 1rem;
   background: var(--danger-soft);
-  border: 1px solid #f3c4bf;
+  border: 1px solid var(--danger-line);
   border-radius: var(--radius);
 }
 

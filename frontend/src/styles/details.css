@@ -208,7 +208,7 @@
   height: 2.9rem;
   color: var(--danger);
   background: var(--bg);
-  border: 1px solid #f3c4bf;
+  border: 1px solid var(--danger-line);
   border-radius: 8px;
 }
 

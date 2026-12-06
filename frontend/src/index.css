@@ -1,6 +1,6 @@
 /*
   NeverDisc styles, one file per area. Order matters: later files may refine earlier ones.
-  Look: clean and white. One indigo accent for actions and links; warm wood for shelves.
+  Look: "Late Show", an after-hours video store: deep purple, neon pink and cyan.
 */
 @import "./styles/base.css";
 @import "./styles/layout.css";
@@ -11,3 +11,4 @@
 @import "./styles/explore.css";
 @import "./styles/details.css";
 @import "./styles/settings.css";
+@import "./styles/cinema.css";

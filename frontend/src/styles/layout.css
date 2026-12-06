@@ -13,6 +13,7 @@
   justify-content: space-between;
   gap: 1rem;
   padding: 0.9rem clamp(1rem, 4vw, 2rem);
+  background: var(--header-bg);
   border-bottom: 1px solid var(--line);
 }
 
