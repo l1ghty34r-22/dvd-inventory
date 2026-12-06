@@ -206,6 +206,7 @@ class TitleDetails(BaseModel):
     crew: list[str]
     seasons: int | None
     episodes: int | None
+    backdrop_url: str | None = None
 
 
 class InventoryItemDetails(BaseModel):

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import type { FormEvent } from "react";
 
 import { api, ApiError, FORMAT_LABELS } from "../api";
@@ -7,10 +7,10 @@ import type { DiscFormat, InventoryItem, MediaType, MovieSearchResult, NewInvent
 import { CameraIcon, PlusIcon, ShelfIcon } from "../components/AppIcon";
 import { CaseCover, FormatBand } from "../components/DvdCase";
 import { PhotoReview } from "../components/PhotoReview";
-import { TitleBody, TitleHeader } from "../components/TitleInfo";
 import { useDebounced } from "../components/useDebounced";
 import { usePhotoScan } from "../components/usePhotoScan";
-import { Link } from "../router";
+import { titlePath, remember, usePageMemory } from "../pageMemory";
+import { Link, rememberOpenedFrom } from "../router";
 
 const FORMATS: { value: DiscFormat; short: string }[] = [
   { value: "dvd", short: "DVD" },
@@ -28,19 +28,16 @@ const keyOf = (r: { media_type: string; tmdb_id: number | null }) => `${r.media_
  */
 export function ExploreTab() {
   const queryClient = useQueryClient();
-  const [term, setTerm] = useState("");
+  // Remembered while you look at a title and come back (pageMemory.ts).
+  const { term, added, location } = usePageMemory();
+  const setTerm = (value: string) => remember({ term: value });
   const query = useDebounced(term.trim(), 300);
   const searching = query.length >= 2;
   const [manual, setManual] = useState(false);
-  const [openTitle, setOpenTitle] = useState<MovieSearchResult | null>(null);
-  // Everything added on this visit, in the order it went on the shelf.
-  const [added, setAdded] = useState<InventoryItem[]>([]);
-  // "Where they go", applied to each disc added from here.
-  const [location, setLocation] = useState("");
   // Phones: the shelf is a sheet that slides up from the bar at the bottom.
   const [sheetOpen, setSheetOpen] = useState(false);
 
-  const scan = usePhotoScan((items) => setAdded((list) => [...list, ...items]));
+  const scan = usePhotoScan((items) => remember((s) => ({ added: [...s.added, ...items] })));
 
   const search = useQuery({
     queryKey: ["movie-search", query],
@@ -70,7 +67,7 @@ export function ExploreTab() {
     mutationFn: (item: NewInventoryItem) =>
       api.addItem({ ...item, location: location.trim() || null }),
     onSuccess: (item) => {
-      setAdded((list) => [...list, item]);
+      remember((s) => ({ added: [...s.added, item] }));
       refresh();
     },
   });
@@ -78,7 +75,7 @@ export function ExploreTab() {
   const undo = useMutation({
     mutationFn: (id: number) => api.deleteItem(id),
     onSuccess: (_, id) => {
-      setAdded((list) => list.filter((item) => item.id !== id));
+      remember((s) => ({ added: s.added.filter((item) => item.id !== id) }));
       refresh();
     },
   });
@@ -204,7 +201,6 @@ export function ExploreTab() {
                   movie={movie}
                   busy={addItem.isPending}
                   onAdd={(format) => addTitle(movie, format)}
-                  onOpen={() => setOpenTitle(movie)}
                 />
               ))}
             </ul>
@@ -237,33 +233,24 @@ export function ExploreTab() {
         onClose={() => setSheetOpen(false)}
         added={added}
         location={location}
-        onLocation={setLocation}
+        onLocation={(value) => remember({ location: value })}
         onUndo={(id) => undo.mutate(id)}
         undoing={undo.isPending}
         undoError={undo.isError ? undo.error.message : null}
-      />
-
-      <TitleDialog
-        movie={openTitle}
-        busy={addItem.isPending}
-        onAdd={(format) => openTitle && addTitle(openTitle, format)}
-        onClose={() => setOpenTitle(null)}
       />
     </div>
   );
 }
 
-/** One search or trending result: the cover (opens the story and cast) and an Add button. */
+/** One search or trending result: the cover (opens the title's page) and an Add button. */
 function ResultCard({
   movie,
   busy,
   onAdd,
-  onOpen,
 }: {
   movie: MovieSearchResult;
   busy: boolean;
   onAdd: (format: DiscFormat) => void;
-  onOpen: () => void;
 }) {
   const [picking, setPicking] = useState(false);
   const owned = movie.owned_count ?? 0;
@@ -271,10 +258,10 @@ function ResultCard({
 
   return (
     <li className="explore-card">
-      <button
-        type="button"
+      <Link
+        to={titlePath(movie)}
         className="explore-cover"
-        onClick={onOpen}
+        onClick={rememberOpenedFrom}
         aria-label={`${name}: story and cast`}
       >
         <span className="case">
@@ -283,7 +270,7 @@ function ResultCard({
         {owned > 0 && (
           <span className="owned-badge">On your shelf{owned > 1 ? ` ×${owned}` : ""}</span>
         )}
-      </button>
+      </Link>
       <div className="explore-card-text">
         <strong>{movie.title}</strong>
         <span className="muted">
@@ -477,87 +464,5 @@ function ShelfPanel({
         See my collection
       </Link>
     </aside>
-  );
-}
-
-/** A title's story and cast, with buttons to add it in each format. */
-function TitleDialog({
-  movie,
-  busy,
-  onAdd,
-  onClose,
-}: {
-  movie: MovieSearchResult | null;
-  busy: boolean;
-  onAdd: (format: DiscFormat) => void;
-  onClose: () => void;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const open = movie !== null;
-
-  useEffect(() => {
-    const dialog = ref.current;
-    if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
-    if (!open && dialog.open) dialog.close();
-  }, [open]);
-
-  const preview = useQuery({
-    queryKey: ["inventory", "preview", movie?.media_type, movie?.tmdb_id],
-    queryFn: () => api.previewTitle(movie!.media_type, movie!.tmdb_id),
-    enabled: open,
-  });
-  const owned = preview.data?.owned_count ?? 0;
-
-  return (
-    <dialog
-      ref={ref}
-      className="details-dialog"
-      onClose={onClose}
-      onClick={(e) => e.target === e.currentTarget && onClose()}
-      aria-label="Title details"
-    >
-      {open && (
-        <div className="details">
-          <button type="button" className="close-button" onClick={onClose} aria-label="Close">
-            ×
-          </button>
-          {preview.isPending && <p className="muted">Loading…</p>}
-          {preview.isError && (
-            <p className="error">Could not load this title: {preview.error.message}</p>
-          )}
-          {preview.data && (
-            <>
-              <TitleHeader title={preview.data} details={preview.data.details} />
-              <section className="details-section">
-                <h3>Add to my shelf</h3>
-                {owned > 0 && (
-                  <p className="muted">
-                    You already own {owned === 1 ? "a copy" : `${owned} copies`}.
-                  </p>
-                )}
-                <div className="format-picker-buttons">
-                  {FORMATS.map((f) => (
-                    <button
-                      key={f.value}
-                      type="button"
-                      className="format-choice"
-                      disabled={busy}
-                      onClick={() => {
-                        onAdd(f.value);
-                        onClose();
-                      }}
-                    >
-                      {FORMAT_LABELS[f.value]}
-                    </button>
-                  ))}
-                </div>
-              </section>
-              <TitleBody details={preview.data.details} />
-            </>
-          )}
-        </div>
-      )}
-    </dialog>
   );
 }

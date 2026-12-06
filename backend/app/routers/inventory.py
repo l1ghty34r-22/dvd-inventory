@@ -224,6 +224,7 @@ def get_item(item_id: int, user: CurrentUser, db: DbSession) -> InventoryItemDet
         crew=full.crew,
         seasons=full.seasons,
         episodes=full.episodes,
+        backdrop_url=full.backdrop_url,
     )
     return result
 

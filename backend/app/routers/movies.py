@@ -166,6 +166,7 @@ def preview_title(
             crew=details.crew,
             seasons=details.seasons,
             episodes=details.episodes,
+            backdrop_url=details.backdrop_url,
         ),
         owned_count=owned_count,
     )

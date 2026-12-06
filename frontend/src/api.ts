@@ -96,6 +96,8 @@ export interface TitleDetails {
   crew: string[];
   seasons: number | null;
   episodes: number | null;
+  /** A wide still from the film, for the backdrop of its page. */
+  backdrop_url?: string | null;
 }
 
 export interface InventoryItemDetails {

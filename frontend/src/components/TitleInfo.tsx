@@ -24,8 +24,23 @@ export interface TitleBasics {
 const RIBBON_TEXT: Record<DiscFormat, string> = { dvd: "DVD", bluray: "Blu-ray", uhd: "4K UHD" };
 
 /** A diagonal ribbon across the poster's top-left corner, naming the disc's format. */
-function FormatRibbon({ format }: { format: DiscFormat }) {
+export function FormatRibbon({ format }: { format: DiscFormat }) {
   return <span className={`format-ribbon ribbon-${format}`}>{RIBBON_TEXT[format]}</span>;
+}
+
+/** "1999 · Film · 2 h 16 min", or "2008 · TV series · 5 seasons, 62 episodes". */
+export function titleFacts(title: TitleBasics, details: TitleDetails | null): string[] {
+  const isTv = title.media_type === "tv";
+  return [
+    title.year,
+    isTv ? "TV series" : "Film",
+    details?.seasons &&
+      `${details.seasons} ${details.seasons === 1 ? "season" : "seasons"}` +
+        (details.episodes ? `, ${details.episodes} episodes` : ""),
+    title.runtime && (isTv ? `${title.runtime} min episodes` : formatRuntime(title.runtime)),
+  ]
+    .filter(Boolean)
+    .map(String);
 }
 
 export function TitleHeader({
@@ -37,15 +52,7 @@ export function TitleHeader({
   details: TitleDetails | null;
   format?: DiscFormat;
 }) {
-  const isTv = title.media_type === "tv";
-  const facts = [
-    title.year,
-    isTv ? "TV series" : "Film",
-    details?.seasons &&
-      `${details.seasons} ${details.seasons === 1 ? "season" : "seasons"}` +
-        (details.episodes ? `, ${details.episodes} episodes` : ""),
-    title.runtime && (isTv ? `${title.runtime} min episodes` : formatRuntime(title.runtime)),
-  ].filter(Boolean);
+  const facts = titleFacts(title, details);
 
   return (
     <div className="details-top">

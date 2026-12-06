@@ -1,5 +1,7 @@
 """The Explore page's lists: trending titles and search, each marked with copies you own."""
 
+from app import tmdb
+
 
 def own_the_matrix(client, headers, copies=1):
     for _ in range(copies):
@@ -41,3 +43,10 @@ def test_owned_counts_are_per_user(client, auth_headers):
     other = register_and_login(client, "someone@example.com")
     found = client.get("/api/movies/search?q=matrix", headers=other).json()
     assert all(r["owned_count"] == 0 for r in found)
+
+
+def test_title_pages_get_the_wide_backdrop_still():
+    data = {"backdrop_path": "/wide.jpg", "credits": {}}
+    details = tmdb._to_details(data, "movie", "credits")
+    assert details.backdrop_url == "https://image.tmdb.org/t/p/w1280/wide.jpg"
+    assert tmdb._to_details({"credits": {}}, "movie", "credits").backdrop_url is None

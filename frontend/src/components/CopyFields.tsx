@@ -1,9 +1,8 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
 import { api, CONDITIONS } from "../api";
-import type { DiscFormat, InventoryItem, InventoryItemChanges, InventoryItemDetails } from "../api";
-import { TitleBody, TitleHeader } from "./TitleInfo";
+import type { DiscFormat, InventoryItem, InventoryItemChanges } from "../api";
 
 // Short names so the Format dropdown doesn't cut off.
 const FORMAT_OPTIONS: { value: DiscFormat; label: string }[] = [
@@ -38,59 +37,12 @@ function BinIcon() {
   );
 }
 
-interface Props {
-  itemId: number | null;
-  onClose: () => void;
-}
-
-export function TitleDetailsDialog({ itemId, onClose }: Props) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const open = itemId !== null;
-
-  useEffect(() => {
-    const dialog = ref.current;
-    if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
-    if (!open && dialog.open) dialog.close();
-  }, [open]);
-
-  return (
-    <dialog
-      ref={ref}
-      className="details-dialog"
-      onClose={onClose}
-      // A click on the dimmed backdrop lands on the dialog element itself.
-      onClick={(e) => e.target === e.currentTarget && onClose()}
-      aria-label="Title details"
-    >
-      {itemId !== null && <DetailsBody key={itemId} itemId={itemId} onClose={onClose} />}
-    </dialog>
-  );
-}
-
-function DetailsBody({ itemId, onClose }: { itemId: number; onClose: () => void }) {
-  const query = useQuery({
-    queryKey: ["inventory", "item", itemId],
-    queryFn: () => api.getItem(itemId),
-  });
-
-  return (
-    <div className="details">
-      <button type="button" className="close-button" onClick={onClose} aria-label="Close">
-        ×
-      </button>
-      {query.isPending && <p className="muted">Loading…</p>}
-      {query.isError && <p className="error">Could not load this title: {query.error.message}</p>}
-      {query.data && <DetailsContent data={query.data} onClose={onClose} />}
-    </div>
-  );
-}
 
 /**
  * Your copy, always editable: changing a dropdown saves at once, and "Where it is" saves itself
  * shortly after you stop typing (or when you leave the box). The bin removes the disc.
  */
-function CopyFields({ item, onRemoved }: { item: InventoryItem; onRemoved: () => void }) {
+export function CopyFields({ item, onRemoved }: { item: InventoryItem; onRemoved: () => void }) {
   const queryClient = useQueryClient();
   const [format, setFormat] = useState<DiscFormat>(item.format);
   const [location, setLocation] = useState(item.location ?? "");
@@ -213,31 +165,6 @@ function CopyFields({ item, onRemoved }: { item: InventoryItem; onRemoved: () =>
         {save.isError && <span className="error">Could not save: {save.error.message}</span>}
         {remove.isError && <span className="error">Could not remove it: {remove.error.message}</span>}
       </p>
-    </>
-  );
-}
-
-function DetailsContent({ data, onClose }: { data: InventoryItemDetails; onClose: () => void }) {
-  const { item, details } = data;
-
-  return (
-    <>
-      <TitleHeader title={item.movie} details={details} format={item.format} />
-
-      <section className="details-section">
-        <h3>Your copy</h3>
-        <CopyFields item={item} onRemoved={onClose} />
-        {item.notes && <p className="muted">{item.notes}</p>}
-      </section>
-
-      {data.details_error && <p className="muted">{data.details_error}</p>}
-      {!details && !data.details_error && (
-        <p className="muted">
-          This title was added by hand, so there is no description or cast for it.
-        </p>
-      )}
-
-      {details && <TitleBody details={details} />}
     </>
   );
 }

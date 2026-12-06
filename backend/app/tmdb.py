@@ -21,6 +21,8 @@ from app.config import settings
 API_BASE = "https://api.themoviedb.org/3"
 POSTER_BASE = "https://image.tmdb.org/t/p/w342"
 PHOTO_BASE = "https://image.tmdb.org/t/p/w185"
+# The wide still behind a title's page.
+BACKDROP_BASE = "https://image.tmdb.org/t/p/w1280"
 CAST_LIMIT = 12
 
 TRENDING_TTL = timedelta(hours=1)
@@ -176,6 +178,7 @@ class TmdbDetails:
     crew: list[str]
     seasons: int | None = None
     episodes: int | None = None
+    backdrop_url: str | None = None
 
 
 def _cast_member(person: dict) -> CastMember:
@@ -227,4 +230,7 @@ def _to_details(data: dict, media_type: MediaType, credits_key: str) -> TmdbDeta
         crew=list(dict.fromkeys(crew)),  # Drop duplicates, keep order.
         seasons=data.get("number_of_seasons") if media_type == "tv" else None,
         episodes=data.get("number_of_episodes") if media_type == "tv" else None,
+        backdrop_url=(
+            f"{BACKDROP_BASE}{data['backdrop_path']}" if data.get("backdrop_path") else None
+        ),
     )

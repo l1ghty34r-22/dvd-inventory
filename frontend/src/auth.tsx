@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { ReactNode } from "react";
 
 import { api, getToken, setToken } from "./api";
+import { forgetPages } from "./pageMemory";
 import type { User } from "./api";
 
 interface AuthState {
@@ -50,6 +51,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(() => {
+    forgetPages(); // the next person on this browser starts afresh
     setToken(null);
     setUser(null);
   }, []);

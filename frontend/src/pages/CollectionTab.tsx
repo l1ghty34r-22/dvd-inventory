@@ -4,15 +4,16 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { AddDvdDialog } from "../components/AddDvdDialog";
 import { ShelfIcon } from "../components/AppIcon";
+import { remember, usePageMemory } from "../pageMemory";
 import { Link } from "../router";
 import { DvdCase } from "../components/DvdCase";
-import { TitleDetailsDialog } from "../components/TitleDetailsDialog";
 import { useDebounced } from "../components/useDebounced";
 
 export function CollectionTab() {
-  const [search, setSearch] = useState("");
+  // Remembered while you look at a disc and come back (pageMemory.ts).
+  const search = usePageMemory().shelfSearch;
+  const setSearch = (value: string) => remember({ shelfSearch: value });
   const [adding, setAdding] = useState(false);
-  const [openItemId, setOpenItemId] = useState<number | null>(null);
 
   const query = useDebounced(search.trim(), 250);
   // Only used to tell an empty shelf apart (shared with the Profile tab, so usually cached).
@@ -101,7 +102,7 @@ export function CollectionTab() {
 
           <ul className="shelf">
             {items.map((item) => (
-              <DvdCase key={item.id} item={item} onOpen={() => setOpenItemId(item.id)} />
+              <DvdCase key={item.id} item={item} />
             ))}
           </ul>
 
@@ -129,7 +130,6 @@ export function CollectionTab() {
       )}
 
       <AddDvdDialog open={adding} onClose={() => setAdding(false)} />
-      <TitleDetailsDialog itemId={openItemId} onClose={() => setOpenItemId(null)} />
     </>
   );
 }

@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 
 import type { DiscFormat, InventoryItem } from "../api";
+import { Link, rememberOpenedFrom } from "../router";
 
 /** The coloured band across the top of Blu-ray and 4K cases. DVDs have none. */
 export function FormatBand({ format }: { format: DiscFormat }) {
@@ -29,13 +30,8 @@ export function CaseCover({ title, posterUrl }: { title: string; posterUrl: stri
   );
 }
 
-interface Props {
-  item: InventoryItem;
-  onOpen: () => void;
-}
-
-/** One disc standing on the shelf. The whole case is a button that opens its details. */
-export function DvdCase({ item, onOpen }: Props) {
+/** One disc standing on the shelf. The whole case is a link to the disc's own page. */
+export function DvdCase({ item }: { item: InventoryItem }) {
   const { movie } = item;
   const kind = movie.media_type === "tv" ? "TV series" : null;
   const formatName = item.format === "uhd" ? "4K" : item.format === "bluray" ? "Blu-ray" : null;
@@ -43,10 +39,10 @@ export function DvdCase({ item, onOpen }: Props) {
 
   return (
     <li className="slot">
-      <button
-        type="button"
+      <Link
+        to={`/dashboard/disc/${item.id}`}
         className="slot-button"
-        onClick={onOpen}
+        onClick={rememberOpenedFrom}
         aria-label={`${movie.title}${movie.year ? ` (${movie.year})` : ""}: show details`}
       >
         <span className="slot-ledge">
@@ -59,7 +55,7 @@ export function DvdCase({ item, onOpen }: Props) {
           <strong>{movie.title}</strong>
           {details && <span className="muted">{details}</span>}
         </span>
-      </button>
+      </Link>
     </li>
   );
 }

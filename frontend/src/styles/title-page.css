@@ -1,0 +1,174 @@
+/* A title's own page (pages/TitlePage.tsx): the film's wide still behind the poster and facts,
+   fading into the page; story and cast below. */
+
+.title-page {
+  flex: 1;
+  width: 100%;
+}
+
+.title-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+/* The still itself, dimmed. */
+.title-hero.has-backdrop::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  background: var(--backdrop) center 20% / cover no-repeat;
+  opacity: 0.6;
+}
+
+/* Darkest behind the text on the left, and fading into the page at the bottom. */
+.title-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(0deg, var(--bg) 0%, transparent 40%),
+    linear-gradient(90deg, #120d24f2 0%, #120d24cc 38%, #120d2466 75%, #120d2440 100%);
+}
+
+.title-hero-inner {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 1.5rem 1.25rem 2.5rem;
+}
+
+.title-back {
+  margin-bottom: 1rem;
+}
+
+.title-hero-grid {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 2.5rem;
+  align-items: start;
+  padding-top: 1rem;
+}
+
+.title-poster {
+  box-shadow:
+    0 24px 50px #000000b3,
+    0 0 0 1px #ffffff14,
+    0 0 48px #ff3d8b33;
+}
+
+.title-info {
+  display: grid;
+  align-content: start;
+  gap: 0.8rem;
+  min-width: 0;
+}
+
+.title-info h1 {
+  font-size: clamp(2rem, 5vw, 3.2rem);
+  line-height: 1.05;
+}
+
+.title-facts {
+  color: #d6cdee;
+}
+
+.title-info .chips li {
+  color: #d6cdee;
+  background: #1b1533cc;
+}
+
+.title-info .tagline {
+  color: #d6cdee;
+}
+
+/* "Add to my shelf" or "Your copy": a glassy panel over the still. */
+.title-panel {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 36rem;
+  margin-top: 0.75rem;
+  padding: 1rem 1.1rem;
+  background: #1b1533cc;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  backdrop-filter: blur(6px);
+}
+
+.title-panel h2 {
+  font-size: 1.05rem;
+}
+
+.title-panel .format-choice {
+  background: transparent;
+}
+
+.title-panel .format-choice:hover:not(:disabled) {
+  background: var(--accent);
+}
+
+/* Your copy's five fields need a little more room. */
+.title-panel.wide {
+  max-width: 46rem;
+}
+
+.title-panel .copy-status {
+  margin-top: 0;
+}
+
+/* A disc you own glows in its format's colour, like its case: blue Blu-ray, black-and-gold 4K. */
+.title-poster.glow-bluray {
+  box-shadow:
+    0 0 0 3px #1458c8,
+    0 14px 44px 8px #1458c88c;
+}
+
+.title-poster.glow-uhd {
+  box-shadow:
+    0 0 0 3px #c9a227,
+    0 14px 44px 8px #000000b3;
+}
+
+.title-page-body {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 0 1.25rem;
+}
+
+.title-page-body .details-section:first-child {
+  margin-top: 0;
+}
+
+.title-page-body .cast {
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+}
+
+.title-page-footnote {
+  max-width: 1100px;
+  margin: 3rem auto 2rem;
+  padding: 0 1.25rem;
+}
+
+/* Phones: the poster sits above the facts. */
+@media (max-width: 640px) {
+  .title-hero-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
+    padding-top: 0;
+  }
+
+  .title-poster {
+    width: 150px;
+  }
+
+  .title-hero::after {
+    background:
+      linear-gradient(0deg, var(--bg) 0%, transparent 45%),
+      linear-gradient(90deg, #120d24d9, #120d2499);
+  }
+
+  .title-page-body .cast {
+    grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
+  }
+}

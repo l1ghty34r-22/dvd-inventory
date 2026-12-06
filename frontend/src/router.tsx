@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import type { AnchorHTMLAttributes, MouseEvent } from "react";
 
 /*
@@ -52,6 +52,26 @@ export function Link({ to, onClick, ...props }: LinkProps) {
     navigate(to);
   }
   return <a href={to} onClick={handleClick} {...props} />;
+}
+
+// The page a title or disc page was opened from (set by the link that opened it).
+let openedFrom: string | null = null;
+
+/** Call from a link that opens a detail page, so that page's Back returns to the same spot. */
+export function rememberOpenedFrom(): void {
+  openedFrom = window.location.pathname;
+}
+
+/**
+ * "Back" for a detail page: the browser's back (same scroll position, same search) when it was
+ * opened from `listPage`, otherwise straight to `listPage` (e.g. opened from a bookmark).
+ */
+export function useBack(listPage: string): () => void {
+  const [from] = useState(() => openedFrom);
+  useEffect(() => {
+    openedFrom = null;
+  }, []);
+  return () => (from === listPage ? window.history.back() : navigate(listPage));
 }
 
 export function Redirect({ to }: { to: string }) {
