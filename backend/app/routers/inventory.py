@@ -1,30 +1,24 @@
-from collections import Counter
+import base64
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException, Query, status
-from sqlalchemy import func, select
+from sqlalchemy import func, select, tuple_
 
 from app import tmdb
 from app.deps import CurrentUser, DbSession
 from app.models import InventoryItem, Movie
 from app.schemas import (
     CastMemberOut,
-    FilmRef,
     InventoryItemCreate,
     InventoryItemDetails,
     InventoryItemOut,
     InventoryItemUpdate,
     InventoryPage,
-    InventoryStats,
-    NamedCount,
-    OwnedTitle,
     ProfileStats,
     TitleDetails,
 )
 
 router = APIRouter(prefix="/api/inventory", tags=["inventory"])
-
-FORMAT_NAMES = {"dvd": "DVD", "bluray": "Blu-ray", "uhd": "4K Ultra HD"}
 
 
 def _find_or_create_movie(db: DbSession, payload: InventoryItemCreate) -> Movie:
@@ -82,142 +76,107 @@ def _get_own_item(db: DbSession, user_id: int, item_id: int) -> InventoryItem:
     return item
 
 
+def _contains(text: str) -> str:
+    """An ILIKE pattern for `text` anywhere, with % and _ matched literally, not as wildcards."""
+    escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
+def _cursor_for(item: InventoryItem) -> str:
+    """Where the next page starts: just after this disc (its added time, then id for ties)."""
+    raw = f"{item.added_at.isoformat()}|{item.id}"
+    return base64.urlsafe_b64encode(raw.encode()).decode().rstrip("=")
+
+
+def _read_cursor(cursor: str) -> tuple[datetime, int]:
+    try:
+        raw = base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)).decode()
+        stamp, item_id = raw.rsplit("|", 1)
+        return datetime.fromisoformat(stamp), int(item_id)
+    except (ValueError, UnicodeDecodeError) as exc:  # binascii.Error is a ValueError
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Invalid page cursor") from exc
+
+
 @router.get("", response_model=InventoryPage)
 def list_items(
     user: CurrentUser,
     db: DbSession,
-    q: str | None = Query(default=None, description="Filter by title"),
-    limit: int = Query(default=20, ge=1, le=100),
-    offset: int = Query(default=0, ge=0),
+    q: str | None = Query(default=None, max_length=100, description="Filter by title"),
+    limit: int = Query(default=60, ge=1, le=100),
+    after: str | None = Query(default=None, description="next_cursor from the previous page"),
 ) -> InventoryPage:
+    """Your discs, newest first, a page at a time.
+
+    Paged by position ("the discs after this one"), not by count ("skip 500"): the database
+    jumps straight to the right place through the (user_id, added_at, id) index, so the last
+    page is as quick as the first, and a disc added meanwhile doesn't shift what comes next.
+    """
     filters = [InventoryItem.user_id == user.id]
-    if q:
-        filters.append(Movie.title.ilike(f"%{q}%"))
+    if q and q.strip():
+        # On PostgreSQL the trigram index on movies.title serves this ILIKE '%...%'.
+        filters.append(Movie.title.ilike(_contains(q.strip()), escape="\\"))
 
     total = db.scalar(
         select(func.count(InventoryItem.id)).join(InventoryItem.movie).where(*filters)
     )
-    items = db.scalars(
+
+    if after:
+        added_at, item_id = _read_cursor(after)
+        # A row comparison, (added_at, id) < (..., ...): the database reads it as one range on
+        # the index and starts right there, rather than scanning down from the newest disc.
+        filters.append(tuple_(InventoryItem.added_at, InventoryItem.id) < tuple_(added_at, item_id))
+    # One extra row tells us whether there is another page, without a second query.
+    rows = db.scalars(
         select(InventoryItem)
         .join(InventoryItem.movie)
         .where(*filters)
         .order_by(InventoryItem.added_at.desc(), InventoryItem.id.desc())
-        .limit(limit)
-        .offset(offset)
+        .limit(limit + 1)
     ).all()
-    return InventoryPage(items=list(items), total=total or 0)
-
-
-@router.get("/stats", response_model=InventoryStats)
-def stats(user: CurrentUser, db: DbSession) -> InventoryStats:
-    """Headline numbers for the home screen."""
-    mine = InventoryItem.user_id == user.id
-    now = datetime.now(UTC)
-    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-
-    total = db.scalar(select(func.count(InventoryItem.id)).where(mine)) or 0
-    tv_shows = (
-        db.scalar(
-            select(func.count(InventoryItem.id))
-            .join(InventoryItem.movie)
-            .where(mine, Movie.media_type == "tv")
-        )
-        or 0
-    )
-    added_this_month = (
-        db.scalar(
-            select(func.count(InventoryItem.id)).where(mine, InventoryItem.added_at >= month_start)
-        )
-        or 0
-    )
-
-    dated = (
-        select(Movie.title, Movie.year)
-        .join(InventoryItem, InventoryItem.movie_id == Movie.id)
-        .where(mine, Movie.year.is_not(None))
-    )
-    oldest = db.execute(dated.order_by(Movie.year.asc(), Movie.title).limit(1)).first()
-    newest = db.execute(dated.order_by(Movie.year.desc(), Movie.title).limit(1)).first()
-
-    # Genres are a JSON list per film, so count them here rather than in SQL.
-    genre_lists = db.scalars(
-        select(Movie.genres).join(InventoryItem, InventoryItem.movie_id == Movie.id).where(mine)
-    ).all()
-    counts = Counter(genre for genres in genre_lists for genre in genres or [])
-    top_genre = min(counts, key=lambda genre: (-counts[genre], genre)) if counts else None
-
-    return InventoryStats(
-        total=total,
-        films=total - tv_shows,
-        tv_shows=tv_shows,
-        added_this_month=added_this_month,
-        top_genre=top_genre,
-        oldest=FilmRef(title=oldest.title, year=oldest.year) if oldest else None,
-        newest=FilmRef(title=newest.title, year=newest.year) if newest else None,
+    items = list(rows[:limit])
+    more = len(rows) > limit
+    return InventoryPage(
+        items=items, total=total or 0, next_cursor=_cursor_for(items[-1]) if more else None
     )
 
 
 @router.get("/profile", response_model=ProfileStats)
 def profile(user: CurrentUser, db: DbSession) -> ProfileStats:
-    """The whole collection broken down: films and shows, genres, decades, every title."""
-    rows = db.execute(
-        select(Movie, func.count(InventoryItem.id))
-        .join(InventoryItem, InventoryItem.movie_id == Movie.id)
-        .where(InventoryItem.user_id == user.id)
-        .group_by(Movie.id)
-        .order_by(func.lower(Movie.title), Movie.year)
-    ).all()
+    """The numbers on the Profile tab, counted by the database in two queries.
 
-    films: list[OwnedTitle] = []
-    shows: list[OwnedTitle] = []
-    genres: Counter[str] = Counter()
-    decades: Counter[int] = Counter()
-    film_minutes = 0
-    for movie, copies in rows:
-        owned = OwnedTitle(
-            movie_id=movie.id,
-            title=movie.title,
-            year=movie.year,
-            poster_url=movie.poster_url,
-            genres=movie.genres or [],
-            copies=copies,
-        )
-        (shows if movie.media_type == "tv" else films).append(owned)
-        genres.update(set(movie.genres or []))
-        if movie.year:
-            decades[movie.year // 10 * 10] += 1
-        if movie.media_type != "tv" and movie.runtime:
-            film_minutes += movie.runtime
+    Not cached on the server: both queries are indexed counts over one user's discs. The
+    browser keeps the answer and asks again only after a disc is added or removed, and a
+    server-side cache would go stale whenever more than one copy of the app is running.
+    """
+    mine = InventoryItem.user_id == user.id
+    month_start = datetime.now(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
 
-    format_counts = dict(
-        db.execute(
-            select(InventoryItem.format, func.count(InventoryItem.id))
-            .where(InventoryItem.user_id == user.id)
-            .group_by(InventoryItem.format)
-        ).all()
-    )
+    discs, added_this_month = db.execute(
+        select(
+            func.count(InventoryItem.id),
+            func.count(InventoryItem.id).filter(InventoryItem.added_at >= month_start),
+        ).where(mine)
+    ).one()
+
+    # Titles, not discs: two copies of a film count once (and its runtime once).
+    is_tv = Movie.media_type == "tv"
+    films, tv_shows, film_minutes = db.execute(
+        select(
+            func.count(Movie.id).filter(~is_tv),
+            func.count(Movie.id).filter(is_tv),
+            # TMDB gives TV runtimes per episode, so only films count towards hours.
+            func.coalesce(func.sum(Movie.runtime).filter(~is_tv), 0),
+        ).where(Movie.id.in_(select(InventoryItem.movie_id).where(mine)))
+    ).one()
 
     return ProfileStats(
         email=user.email,
         member_since=user.created_at,
-        total_discs=sum(copies for _, copies in rows),
-        films=len(films),
-        tv_shows=len(shows),
+        total_discs=discs,
+        films=films,
+        tv_shows=tv_shows,
         film_minutes=film_minutes,
-        genres=[
-            NamedCount(name=name, count=count)
-            for name, count in sorted(genres.items(), key=lambda kv: (-kv[1], kv[0]))
-        ],
-        decades=[
-            NamedCount(name=f"{decade}s", count=decades[decade]) for decade in sorted(decades)
-        ],
-        formats=[
-            NamedCount(name=name, count=format_counts[key])
-            for key, name in FORMAT_NAMES.items()
-            if format_counts.get(key)
-        ],
-        film_titles=films,
-        tv_titles=shows,
+        added_this_month=added_this_month,
     )
 
 

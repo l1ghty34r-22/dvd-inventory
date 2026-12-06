@@ -57,35 +57,6 @@ export interface MovieSearchResult {
   owned_count?: number;
 }
 
-export interface FilmRef {
-  title: string;
-  year: number;
-}
-
-export interface InventoryStats {
-  total: number;
-  films: number;
-  tv_shows: number;
-  added_this_month: number;
-  top_genre: string | null;
-  oldest: FilmRef | null;
-  newest: FilmRef | null;
-}
-
-export interface NamedCount {
-  name: string;
-  count: number;
-}
-
-export interface OwnedTitle {
-  movie_id: number;
-  title: string;
-  year: number | null;
-  poster_url: string | null;
-  genres: string[];
-  copies: number;
-}
-
 export interface ProfileStats {
   email: string;
   member_since: string;
@@ -94,12 +65,7 @@ export interface ProfileStats {
   films: number;
   tv_shows: number;
   film_minutes: number;
-  genres: NamedCount[];
-  decades: NamedCount[];
-  /** Discs per format, formats with none left out. */
-  formats: NamedCount[];
-  film_titles: OwnedTitle[];
-  tv_titles: OwnedTitle[];
+  added_this_month: number;
 }
 
 export interface InventoryItem {
@@ -145,7 +111,10 @@ export interface InventoryItemChanges {
 
 export interface InventoryPage {
   items: InventoryItem[];
+  /** Discs matching the search, across all pages. */
   total: number;
+  /** Pass as `after` for the next page; null on the last page. */
+  next_cursor: string | null;
 }
 
 export interface NewInventoryItem {
@@ -327,12 +296,13 @@ export const api = {
 
   me: () => request<User>("/auth/me"),
 
-  listInventory: (q: string) =>
-    request<InventoryPage>(
-      `/inventory?${new URLSearchParams(q ? { q, limit: "100" } : { limit: "100" })}`,
-    ),
-
-  stats: () => request<InventoryStats>("/inventory/stats"),
+  /** One page of your shelf, newest first. `after` is the previous page's next_cursor. */
+  listInventory: (q: string, after?: string | null) => {
+    const params = new URLSearchParams({ limit: "60" });
+    if (q) params.set("q", q);
+    if (after) params.set("after", after);
+    return request<InventoryPage>(`/inventory?${params}`);
+  },
 
   profile: () => request<ProfileStats>("/inventory/profile"),
 

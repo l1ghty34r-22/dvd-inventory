@@ -10,7 +10,6 @@ import { Link } from "../router";
 export function ProfileTab() {
   const { user } = useAuth();
   const profile = useQuery({ queryKey: ["inventory", "profile"], queryFn: api.profile });
-  const stats = useQuery({ queryKey: ["inventory", "stats"], queryFn: api.stats });
 
   if (profile.isPending) return <p className="muted">Loading your profile…</p>;
   if (profile.isError) {
@@ -48,7 +47,7 @@ export function ProfileTab() {
           { label: "Films", value: p.films },
           { label: "TV shows", value: p.tv_shows },
           { label: "Hours of film", value: Math.round(p.film_minutes / 60) },
-          { label: "Added this month", value: stats.data?.added_this_month ?? "–" },
+          { label: "Added this month", value: p.added_this_month },
         ]}
       />
 

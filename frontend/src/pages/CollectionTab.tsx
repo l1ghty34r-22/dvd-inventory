@@ -1,5 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
 
 import { api } from "../api";
 import { AddDvdDialog } from "../components/AddDvdDialog";
@@ -7,22 +7,44 @@ import { ShelfIcon } from "../components/AppIcon";
 import { Link } from "../router";
 import { DvdCase } from "../components/DvdCase";
 import { TitleDetailsDialog } from "../components/TitleDetailsDialog";
+import { useDebounced } from "../components/useDebounced";
 
 export function CollectionTab() {
   const [search, setSearch] = useState("");
   const [adding, setAdding] = useState(false);
   const [openItemId, setOpenItemId] = useState<number | null>(null);
 
-  // Only used to tell an empty shelf apart; the numbers themselves live on the Profile tab.
-  const stats = useQuery({ queryKey: ["inventory", "stats"], queryFn: api.stats });
-  const inventory = useQuery({
-    queryKey: ["inventory", "list", search],
-    queryFn: () => api.listInventory(search),
-    placeholderData: (previous) => previous,
+  const query = useDebounced(search.trim(), 250);
+  // Only used to tell an empty shelf apart (shared with the Profile tab, so usually cached).
+  const profile = useQuery({ queryKey: ["inventory", "profile"], queryFn: api.profile });
+  // The shelf, 60 discs at a time: each page starts after the last disc of the one before.
+  const inventory = useInfiniteQuery({
+    queryKey: ["inventory", "list", query],
+    queryFn: ({ pageParam }) => api.listInventory(query, pageParam),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.next_cursor,
+    placeholderData: keepPreviousData,
   });
 
-  const shelfIsEmpty = stats.data?.total === 0;
-  const items = inventory.data?.items ?? [];
+  const shelfIsEmpty = profile.data?.total_discs === 0;
+  const items = inventory.data?.pages.flatMap((page) => page.items) ?? [];
+  const total = inventory.data?.pages[0]?.total ?? 0;
+
+  // Load the next page when the end of the shelf scrolls into view.
+  const end = useRef<HTMLDivElement>(null);
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = inventory;
+  useEffect(() => {
+    const marker = end.current;
+    if (!marker || !hasNextPage) return;
+    const watcher = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting && !isFetchingNextPage) void fetchNextPage();
+      },
+      { rootMargin: "600px" },
+    );
+    watcher.observe(marker);
+    return () => watcher.disconnect();
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   return (
     <>
@@ -73,8 +95,8 @@ export function CollectionTab() {
           {inventory.isError && (
             <p className="error">Could not load your shelf: {inventory.error.message}</p>
           )}
-          {inventory.data && items.length === 0 && search && (
-            <p className="muted">Nothing on your shelf matches “{search}”.</p>
+          {inventory.data && items.length === 0 && query && (
+            <p className="muted">Nothing on your shelf matches “{query}”.</p>
           )}
 
           <ul className="shelf">
@@ -83,11 +105,26 @@ export function CollectionTab() {
             ))}
           </ul>
 
-          {inventory.data && inventory.data.total > items.length && (
-            <p className="muted">
-              Showing {items.length} of {inventory.data.total}. Search to find the rest.
-            </p>
-          )}
+          <div ref={end} className="shelf-more" aria-live="polite">
+            {hasNextPage && (
+              <>
+                <p className="muted">
+                  Showing {items.length} of {total}.
+                </p>
+                <button
+                  type="button"
+                  className="button secondary"
+                  onClick={() => void fetchNextPage()}
+                  disabled={isFetchingNextPage}
+                >
+                  {isFetchingNextPage ? "Loading…" : "Show more"}
+                </button>
+              </>
+            )}
+            {inventory.isFetchNextPageError && (
+              <p className="error">Couldn't load more: {inventory.error?.message}</p>
+            )}
+          </div>
         </>
       )}
 

@@ -175,6 +175,24 @@ tell a renamed column from a dropped one and a new one.
   `alembic check` fails the build if the models and the migrations disagree. The pytest suite
   does the same on SQLite and covers adopting old databases.
 
+## Performance
+
+Measured on PostgreSQL 16 with 330,000 titles and a 20,000-disc shelf (`EXPLAIN ANALYZE`):
+
+| What | How | Time |
+| --- | --- | --- |
+| A page of the shelf | Keyset paging: "the 60 discs after this one", through the `(user_id, added_at, id)` index (migration `0002`). Page 300 costs the same as page 1, and a disc added meanwhile doesn't shift the next page. | 0.15 ms, any page |
+| Searching titles for part of a name | `ILIKE '%matrix%'` through a `pg_trgm` GIN index on `movies.title` (migration `0003`). `%` and `_` typed in the search are matched literally. | 1.7 ms (76 ms reading every title) |
+| Profile numbers | Two `COUNT ... FILTER` / `SUM` queries in the database, nothing counted in Python. | under 1 ms |
+
+The Profile numbers aren't cached on the server: they are two indexed counts, the browser
+(TanStack Query) already keeps them per user and refetches only after a disc is added or
+removed, and a server-side cache would go stale with more than one copy of the app running.
+
+On a small table PostgreSQL may read every title rather than use the trigram index: that is
+the planner judging a full read of a few MB to be as cheap. It switches to the index as the
+table grows.
+
 ## Tests and lint
 
 ```bash
@@ -259,9 +277,8 @@ frontend/
 | PUT | `/api/auth/avatar` | Upload a profile picture (JPEG, PNG, WebP or GIF, 2 MB max) |
 | DELETE | `/api/auth/avatar` | Remove your profile picture |
 | GET | `/api/avatars/{key}` | A profile picture (random, unguessable key; cached) |
-| GET | `/api/inventory` | Your discs, with `q` (title), `limit`, `offset` |
-| GET | `/api/inventory/stats` | Totals, films and TV shows, added this month |
-| GET | `/api/inventory/profile` | Full breakdown: genres, decades, formats, hours of film, every title |
+| GET | `/api/inventory` | Your discs, newest first, a page at a time: `q` (part of a title), `limit` (default 60), `after` (the previous page's `next_cursor`) |
+| GET | `/api/inventory/profile` | The Profile numbers: discs, films, TV shows, hours of film, added this month |
 | GET | `/api/inventory/{id}` | One disc, with story, cast and crew from TMDB |
 | POST | `/api/inventory` | Add a disc (`tmdb_id` and `media_type` fill the details from TMDB; optional `format`, `condition`, `location`) |
 | PATCH | `/api/inventory/{id}` | Update format, location, condition, notes |
@@ -279,7 +296,7 @@ frontend/
 - [x] Shelf, title details, profile stats, profile picture and bio
 - [x] Cloud deployment (single Docker image)
 - [ ] Export your collection (CSV)
-- [ ] Paging for shelves over 100 discs
+- [x] Paging for big shelves (keyset), indexed title search, stats counted in SQL
 - [ ] Sort and filter the shelf
 - [x] Alembic migrations
 - [ ] Frontend tests (Vitest)

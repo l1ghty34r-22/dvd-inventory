@@ -7,13 +7,11 @@ from app.main import SinglePageApp, app
 def test_profile_for_empty_collection(client, auth_headers):
     body = client.get("/api/inventory/profile", headers=auth_headers).json()
     assert body["email"] == "uros@example.com"
-    assert body["total_discs"] == 0
+    assert body["total_discs"] == body["added_this_month"] == 0
     assert body["films"] == body["tv_shows"] == body["film_minutes"] == 0
-    assert body["genres"] == body["decades"] == body["formats"] == []
-    assert body["film_titles"] == body["tv_titles"] == []
 
 
-def test_profile_breaks_down_the_collection(client, auth_headers):
+def test_profile_counts_the_collection(client, auth_headers):
     for item in [
         {"title": "The Matrix", "tmdb_id": 603},
         {"title": "The Matrix", "tmdb_id": 603, "format": "uhd"},  # a second copy, in 4K
@@ -25,27 +23,31 @@ def test_profile_breaks_down_the_collection(client, auth_headers):
 
     body = client.get("/api/inventory/profile", headers=auth_headers).json()
     assert body["total_discs"] == 5
+    assert body["added_this_month"] == 5
+    # Titles, not discs: The Matrix twice is one film.
     assert body["films"] == 3
     assert body["tv_shows"] == 1
     # Each film counted once, however many copies: 136 + 170. TV runtimes are left out.
     assert body["film_minutes"] == 306
-    assert body["genres"][0] == {"name": "Action", "count": 2}
-    assert {"name": "Animation", "count": 1} in body["genres"]
-    assert body["formats"] == [
-        {"name": "DVD", "count": 3},
-        {"name": "Blu-ray", "count": 1},
-        {"name": "4K Ultra HD", "count": 1},
-    ]
-    assert body["decades"] == [{"name": "1990s", "count": 2}, {"name": "2000s", "count": 1}]
-    assert [(t["title"], t["copies"]) for t in body["film_titles"]] == [
-        ("Heat", 1),
-        ("Home video", 1),
-        ("The Matrix", 2),
-    ]
-    assert [t["title"] for t in body["tv_titles"]] == ["The Matrix Chronicles"]
+    # Only the numbers the Profile tab shows; the old breakdowns are gone.
+    assert set(body) == {
+        "email",
+        "member_since",
+        "total_discs",
+        "films",
+        "tv_shows",
+        "film_minutes",
+        "added_this_month",
+    }
 
-    stats = client.get("/api/inventory/stats", headers=auth_headers).json()
-    assert (stats["total"], stats["films"], stats["tv_shows"]) == (5, 4, 1)
+
+def test_profile_counts_only_your_own_discs(client, auth_headers):
+    from tests.conftest import register_and_login
+
+    client.post("/api/inventory", json={"title": "Heat", "tmdb_id": 949}, headers=auth_headers)
+    other = register_and_login(client, "someone@example.com")
+    body = client.get("/api/inventory/profile", headers=other).json()
+    assert body["total_discs"] == body["films"] == 0
 
 
 def test_profile_requires_login(client):

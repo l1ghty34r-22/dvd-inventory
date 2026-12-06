@@ -9,7 +9,7 @@ const PERKS = [
   "Search films and TV shows, or add a whole shelf from one photo",
   "See every disc on a shelf, with the story and cast a click away",
   "Track DVD, Blu-ray and 4K copies, and where you keep them",
-  "Stats on your genres, decades and formats",
+  "Your numbers: discs, films, shows and hours of film",
 ];
 
 /** Create an account: its own page, wider than log in, with what you get on the left. */

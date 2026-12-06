@@ -274,3 +274,12 @@
     transform: none;
   }
 }
+
+/* Under the shelf while more discs are loading in: the count and a "Show more" fallback. */
+.shelf-more {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 2rem;
+}

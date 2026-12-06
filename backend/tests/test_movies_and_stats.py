@@ -76,31 +76,3 @@ def test_add_from_tmdb_falls_back_when_tmdb_fails(client, auth_headers):
     movie = response.json()["movie"]
     assert movie["title"] == "Unknown Film"
     assert movie["genres"] == []
-
-
-def test_stats_for_empty_collection(client, auth_headers):
-    assert client.get("/api/inventory/stats", headers=auth_headers).json() == {
-        "total": 0,
-        "films": 0,
-        "tv_shows": 0,
-        "added_this_month": 0,
-        "top_genre": None,
-        "oldest": None,
-        "newest": None,
-    }
-
-
-def test_stats(client, auth_headers):
-    for film in [
-        {"title": "The Matrix", "tmdb_id": 603},
-        {"title": "Heat", "tmdb_id": 949},
-        {"title": "Home video"},
-    ]:
-        assert client.post("/api/inventory", json=film, headers=auth_headers).status_code == 201
-
-    stats = client.get("/api/inventory/stats", headers=auth_headers).json()
-    assert stats["total"] == 3
-    assert stats["added_this_month"] == 3
-    assert stats["top_genre"] == "Action"
-    assert stats["oldest"] == {"title": "Heat", "year": 1995}
-    assert stats["newest"] == {"title": "The Matrix", "year": 1999}

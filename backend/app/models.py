@@ -84,8 +84,18 @@ class Movie(Base):
     """Shared film or TV show metadata. Fetched once, referenced by many inventory items."""
 
     __tablename__ = "movies"
-    # TMDB numbers films and TV shows separately, so an id is only unique within its type.
-    __table_args__ = (Index("uq_movies_media_tmdb", "media_type", "tmdb_id", unique=True),)
+    __table_args__ = (
+        # TMDB numbers films and TV shows separately, so an id is only unique within its type.
+        Index("uq_movies_media_tmdb", "media_type", "tmdb_id", unique=True),
+        # Trigram index, so "title contains ..." searches use an index instead of reading every
+        # title. PostgreSQL only (pg_trgm, migration 0003); elsewhere a plain index.
+        Index(
+            "ix_movies_title_trgm",
+            "title",
+            postgresql_using="gin",
+            postgresql_ops={"title": "gin_trgm_ops"},
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     media_type: Mapped[str] = mapped_column(String(10), default="movie", server_default="movie")
@@ -101,6 +111,8 @@ class InventoryItem(Base):
     """One physical DVD owned by one user."""
 
     __tablename__ = "inventory_items"
+    # The shelf is read newest first, a page at a time, from where the last page ended.
+    __table_args__ = (Index("ix_inventory_items_user_added", "user_id", "added_at", "id"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)

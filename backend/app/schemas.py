@@ -136,22 +136,10 @@ class InventoryItemOut(BaseModel):
 
 class InventoryPage(BaseModel):
     items: list[InventoryItemOut]
+    # Discs matching the search, on every page.
     total: int
-
-
-class FilmRef(BaseModel):
-    title: str
-    year: int
-
-
-class InventoryStats(BaseModel):
-    total: int
-    films: int
-    tv_shows: int
-    added_this_month: int
-    top_genre: str | None
-    oldest: FilmRef | None
-    newest: FilmRef | None
+    # Pass as `after` to get the next page; None on the last page.
+    next_cursor: str | None = None
 
 
 class PhotoScanStatus(BaseModel):
@@ -178,22 +166,6 @@ class PhotoScanResult(BaseModel):
     scans_left: int
 
 
-class NamedCount(BaseModel):
-    name: str
-    count: int
-
-
-class OwnedTitle(BaseModel):
-    """One title on the shelf, with how many copies of it the user has."""
-
-    movie_id: int
-    title: str
-    year: int | None
-    poster_url: str | None
-    genres: list[str]
-    copies: int
-
-
 class ProfileStats(BaseModel):
     email: EmailStr
     member_since: datetime
@@ -202,14 +174,7 @@ class ProfileStats(BaseModel):
     tv_shows: int
     # Summed over films that have a runtime from TMDB. TV runtimes are per episode, so skipped.
     film_minutes: int
-    # Counted per title (not per copy), most common first.
-    genres: list[NamedCount]
-    # "1990s" and so on, oldest first. Titles without a year are left out.
-    decades: list[NamedCount]
-    # Discs per format ("DVD", "Blu-ray", "4K Ultra HD"), formats you own none of left out.
-    formats: list[NamedCount]
-    film_titles: list[OwnedTitle]
-    tv_titles: list[OwnedTitle]
+    added_this_month: int
 
 
 class CastMemberOut(BaseModel):
