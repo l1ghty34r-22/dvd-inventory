@@ -1,7 +1,6 @@
 import { useAuth } from "../auth";
 import { Link, navigate } from "../router";
 import { AccountMenu } from "./AccountMenu";
-import { AppIcon } from "./AppIcon";
 
 export function SiteHeader({ path }: { path: string }) {
   const { user, loading, logout } = useAuth();
@@ -14,7 +13,6 @@ export function SiteHeader({ path }: { path: string }) {
   return (
     <header className="site-header">
       <Link to="/" className="brand">
-        <AppIcon />
         NeverDisc
       </Link>
 
@@ -23,7 +21,7 @@ export function SiteHeader({ path }: { path: string }) {
           {user ? (
             <AccountMenu
               user={user}
-              showDashboardLink={!path.startsWith("/dashboard")}
+              showHomeLink={!path.startsWith("/dashboard")}
               onLogout={handleLogout}
             />
           ) : (

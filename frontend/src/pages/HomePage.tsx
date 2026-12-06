@@ -1,6 +1,5 @@
 import { useState } from "react";
 
-import { useAuth } from "../auth";
 import { DemoButton } from "../components/DemoButton";
 import { Link } from "../router";
 
@@ -20,14 +19,13 @@ const FEATURES = [
 ];
 
 export function HomePage() {
-  const { user } = useAuth();
   const [deleted] = useState(
     () => new URLSearchParams(window.location.search).get("account") === "deleted",
   );
 
   return (
     <main className="home">
-      {deleted && !user && (
+      {deleted && (
         <p className="deleted-notice" role="status">
           Your account and everything in it have been deleted. Thanks for using NeverDisc.
         </p>
@@ -41,24 +39,14 @@ export function HomePage() {
           about your taste.
         </p>
         <div className="hero-actions">
-          {user ? (
-            <Link to="/dashboard/collection" className="button primary large">
-              Go to my collection
-            </Link>
-          ) : (
-            <>
-              <Link to="/signup" className="button primary large">
-                Create a free account
-              </Link>
-              <DemoButton className="button secondary large" />
-            </>
-          )}
+          <Link to="/signup" className="button primary large">
+            Create a free account
+          </Link>
+          <DemoButton className="button secondary large" />
         </div>
-        {!user && (
-          <p className="muted demo-hint">
-            The demo opens a sample shelf you can change freely. No sign-up needed.
-          </p>
-        )}
+        <p className="muted demo-hint">
+          The demo opens a sample shelf you can change freely. No sign-up needed.
+        </p>
       </section>
 
       <ul className="features">

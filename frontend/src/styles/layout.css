@@ -121,12 +121,6 @@
   color: var(--muted);
 }
 
-.app-icon {
-  display: inline-block;
-  flex: none;
-  vertical-align: middle;
-}
-
 .avatar {
   display: grid;
   place-items: center;

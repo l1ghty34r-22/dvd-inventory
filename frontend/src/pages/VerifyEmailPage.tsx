@@ -4,7 +4,7 @@ import type { FormEvent } from "react";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { ResendConfirmation } from "../components/ResendConfirmation";
-import { Link, navigate } from "../router";
+import { HOME_TAB, Link, navigate } from "../router";
 
 /** Opened from the "confirm your email" link: confirms it and logs you in. */
 export function VerifyEmailPage() {
@@ -60,9 +60,9 @@ export function VerifyEmailPage() {
             <button
               type="button"
               className="button primary auth-wide-button"
-              onClick={() => navigate("/dashboard/collection")}
+              onClick={() => navigate(HOME_TAB)}
             >
-              Go to my collection
+              Start adding discs
             </button>
           </>
         )}

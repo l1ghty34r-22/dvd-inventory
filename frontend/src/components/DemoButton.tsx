@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 
 import { api } from "../api";
 import { useAuth } from "../auth";
-import { navigate } from "../router";
+import { HOME_TAB, navigate } from "../router";
 
 /**
  * "Try the demo": makes a fresh demo account with a sample shelf and logs straight in.
@@ -26,7 +26,7 @@ export function DemoButton({
     try {
       const { access_token } = await api.startDemo();
       await loginWithToken(access_token);
-      navigate("/dashboard/collection");
+      navigate(HOME_TAB);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't open the demo. Try again.");
       setBusy(false);

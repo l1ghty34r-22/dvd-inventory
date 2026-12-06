@@ -1,18 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { User } from "../api";
-import { Link } from "../router";
+import { HOME_TAB, Link } from "../router";
 import { Avatar } from "./Avatar";
 
 interface Props {
   user: User;
   /** Show a link to the dashboard (when you are somewhere else, like the home page). */
-  showDashboardLink: boolean;
+  showHomeLink: boolean;
   onLogout: () => void;
 }
 
 /** The round button top right: opens a small panel with who is logged in and Log out. */
-export function AccountMenu({ user, showDashboardLink, onLogout }: Props) {
+export function AccountMenu({ user, showHomeLink, onLogout }: Props) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -60,9 +60,9 @@ export function AccountMenu({ user, showDashboardLink, onLogout }: Props) {
             <span className="muted">Logged in as</span>
             <strong>{user.email}</strong>
           </p>
-          {showDashboardLink && (
-            <Link to="/dashboard/collection" className="account-item" onClick={() => setOpen(false)}>
-              Dashboard
+          {showHomeLink && (
+            <Link to={HOME_TAB} className="account-item" onClick={() => setOpen(false)}>
+              Home
             </Link>
           )}
           <Link to="/settings" className="account-item" onClick={() => setOpen(false)}>

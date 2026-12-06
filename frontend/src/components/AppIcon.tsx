@@ -1,8 +1,3 @@
-/** The NeverDisc logo: the turquoise sparkle (the same file as the favicon). */
-export function AppIcon({ size = 22 }: { size?: number }) {
-  return <img className="app-icon" src="/favicon.svg" width={size} height={size} alt="" />;
-}
-
 /** A shelf with three cases standing on it (one leaning), for "Add to shelf". Uses the text colour. */
 export function ShelfIcon({ size = 20 }: { size?: number }) {
   return (
@@ -28,11 +23,6 @@ export function ShelfIcon({ size = 20 }: { size?: number }) {
       <rect x="2" y="18.6" width="20" height="2.6" rx="1" fill="currentColor" />
     </svg>
   );
-}
-
-/** The gold disc, used for the Collection tab and heading. */
-export function DiscIcon({ size = 22 }: { size?: number }) {
-  return <img className="app-icon" src="/disc.svg" width={size} height={size} alt="" />;
 }
 
 /** A camera, for the "photo of your shelf" button. */

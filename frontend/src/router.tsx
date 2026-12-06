@@ -17,6 +17,9 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
+/** Where you land after logging in: the Explore page, for adding discs. */
+export const HOME_TAB = "/dashboard/explore";
+
 export function navigate(to: string, { replace = false } = {}): void {
   if (to === window.location.pathname + window.location.search) return;
   if (replace) window.history.replaceState(null, "", to);

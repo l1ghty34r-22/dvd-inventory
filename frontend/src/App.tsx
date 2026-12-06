@@ -9,20 +9,21 @@ import { ResetPasswordPage } from "./pages/ResetPasswordPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { SignupPage } from "./pages/SignupPage";
 import { VerifyEmailPage } from "./pages/VerifyEmailPage";
-import { Redirect, usePath } from "./router";
+import { HOME_TAB, Redirect, usePath } from "./router";
 
 const TABS = {
-  "/dashboard/collection": "collection",
   "/dashboard/explore": "explore",
+  "/dashboard/collection": "collection",
   "/dashboard/profile": "profile",
 } as const;
 
 function Page({ path }: { path: string }) {
   const { user } = useAuth();
 
-  if (path === "/") return <HomePage />;
+  // The home page is for visitors; once logged in, Explore is home.
+  if (path === "/") return user ? <Redirect to={HOME_TAB} /> : <HomePage />;
   if (path === "/login") {
-    if (user) return <Redirect to="/dashboard/collection" />;
+    if (user) return <Redirect to={HOME_TAB} />;
     // Old links to the sign-up form used /login?mode=register.
     if (new URLSearchParams(window.location.search).get("mode") === "register") {
       return <Redirect to="/signup" />;
@@ -33,12 +34,12 @@ function Page({ path }: { path: string }) {
   if (path === "/verify-email") return <VerifyEmailPage />;
   if (path === "/forgot-password") return <ForgotPasswordPage />;
   if (path === "/reset-password") return <ResetPasswordPage />;
-  if (path === "/signup") return user ? <Redirect to="/dashboard/collection" /> : <SignupPage />;
+  if (path === "/signup") return user ? <Redirect to={HOME_TAB} /> : <SignupPage />;
   if (path === "/settings") return user ? <SettingsPage /> : <Redirect to="/login" />;
   if (path.startsWith("/dashboard")) {
     if (!user) return <Redirect to="/login" />;
     const tab = TABS[path as keyof typeof TABS];
-    return tab ? <DashboardPage tab={tab} /> : <Redirect to="/dashboard/collection" />;
+    return tab ? <DashboardPage tab={tab} /> : <Redirect to={HOME_TAB} />;
   }
   return <Redirect to="/" />;
 }
