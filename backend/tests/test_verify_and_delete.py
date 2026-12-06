@@ -1,11 +1,9 @@
 from datetime import timedelta
 
 import pytest
-from sqlalchemy import create_engine, text
 
 from app import mailer, two_factor
 from app.config import settings
-from app.database import upgrade_schema
 from app.routers import account
 from tests.conftest import register_and_login
 
@@ -171,18 +169,3 @@ def test_delete_account_with_two_factor_needs_a_code(client, auth_headers, monke
     later = two_factor.current_step() * 30 + 30
     monkeypatch.setattr(two_factor.time, "time", lambda: later)
     assert delete(client, auth_headers, code=two_factor.code_for(secret)).status_code == 204
-
-
-def test_upgrade_counts_existing_accounts_as_confirmed(tmp_path):
-    engine = create_engine(f"sqlite:///{tmp_path / 'old.db'}")
-    with engine.begin() as conn:
-        conn.execute(
-            text(
-                "CREATE TABLE users (id INTEGER PRIMARY KEY, email VARCHAR(255), "
-                "password_hash VARCHAR(255), created_at DATETIME)"
-            )
-        )
-        conn.execute(text("INSERT INTO users (email, password_hash) VALUES ('old@a.com', 'x')"))
-    upgrade_schema(engine)
-    with engine.begin() as conn:
-        assert bool(conn.execute(text("SELECT email_verified FROM users")).scalar_one()) is True

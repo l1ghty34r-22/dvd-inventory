@@ -14,9 +14,12 @@ ENV APP_ENV=production \
     PYTHONUNBUFFERED=1
 COPY backend/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
+COPY backend/alembic.ini ./
+COPY backend/migrations ./migrations
 COPY backend/app ./app
 COPY --from=frontend /frontend/dist ./static
 
 EXPOSE 8000
-# Hosting platforms pass the port to listen on as $PORT.
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
+# Migrate first, then serve. Copies starting together take turns on a database lock, so this is
+# safe with more than one instance. Hosting platforms pass the port to listen on as $PORT.
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]

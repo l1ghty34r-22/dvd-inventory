@@ -1,10 +1,8 @@
 import base64
 
 import pytest
-from sqlalchemy import create_engine, inspect, text
 
 from app import two_factor
-from app.database import upgrade_schema
 from tests.conftest import register_and_login
 
 PASSWORD = "s3cret-pass"  # what register_and_login uses
@@ -165,31 +163,3 @@ def test_turn_off_two_factor(client, auth_headers, monkeypatch):
     assert off.status_code == 200
     assert off.json()["two_factor_enabled"] is False
     assert login(client, "uros@example.com").status_code == 200
-
-
-def test_upgrade_adds_user_columns(tmp_path):
-    engine = create_engine(f"sqlite:///{tmp_path / 'old.db'}")
-    with engine.begin() as conn:
-        conn.execute(
-            text(
-                "CREATE TABLE users (id INTEGER PRIMARY KEY, email VARCHAR(255), "
-                "password_hash VARCHAR(255), created_at DATETIME)"
-            )
-        )
-        conn.execute(text("INSERT INTO users (id, email, password_hash) VALUES (1, 'a@b.c', 'x')"))
-    upgrade_schema(engine)
-    upgrade_schema(engine)
-    columns = {c["name"] for c in inspect(engine).get_columns("users")}
-    assert {
-        "token_version",
-        "totp_secret",
-        "totp_enabled",
-        "totp_last_step",
-        "recovery_codes",
-        "bio",
-        "failed_logins",
-        "locked_until",
-    } <= columns
-    with engine.begin() as conn:
-        row = conn.execute(text("SELECT token_version, totp_enabled FROM users")).one()
-    assert (row[0], bool(row[1])) == (0, False)

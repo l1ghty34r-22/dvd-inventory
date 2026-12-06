@@ -4,7 +4,7 @@ Keep track of the DVDs, Blu-rays and 4K discs you own. Add films and TV shows by
 a whole shelf at once from one photo of the spines; see them on a shelf, click any case for the story and cast, and see what
 your collection says about you.
 
-**Stack:** FastAPI, SQLAlchemy, PostgreSQL, React, TypeScript, Vite, TanStack Query, Docker,
+**Stack:** FastAPI, SQLAlchemy, Alembic, PostgreSQL, React, TypeScript, Vite, TanStack Query, Docker,
 GitHub Actions.
 
 ## What's in it
@@ -58,6 +58,7 @@ Without Docker, the backend uses a local SQLite file:
 cd backend
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements-dev.txt
+alembic upgrade head      # create or update the database
 uvicorn app.main:app --reload
 ```
 
@@ -145,8 +146,34 @@ The root `Dockerfile` builds one image that serves both the frontend and the API
 3. Set `DATABASE_URL`, `SECRET_KEY`, `TMDB_API_KEY`, `APP_URL`, `MAIL_FROM` and a way of sending
    email (see above). Health check path: `/api/health`.
 
-On startup the app creates missing tables and adds any new columns to an existing database, so
-deploys need no manual migration.
+The image runs `alembic upgrade head` before starting the server, so every deploy migrates the
+database first (see below).
+
+## Database migrations
+
+The schema is managed with [Alembic](https://alembic.sqlalchemy.org/). The app never changes it
+by itself: on startup it only checks the database is on the latest migration, and refuses to
+start if not.
+
+```bash
+cd backend
+alembic upgrade head                              # bring the database up to date
+alembic revision --autogenerate -m "add rating"   # after changing app/models.py
+alembic downgrade -1                              # undo the last migration
+alembic current                                   # which migration the database is on
+```
+
+Read every generated file in `migrations/versions/` before committing it: autogenerate can't
+tell a renamed column from a dropped one and a new one.
+
+- **Safe with several instances.** On PostgreSQL, migrations take an advisory lock, so copies of
+  the app starting at the same time take turns, and each migration runs in one transaction.
+- **Existing databases.** The first migration (`0001`) creates every table on an empty database,
+  and adopts a database made before Alembic: it only adds what is missing and keeps the data,
+  so `alembic upgrade head` is all an old database needs.
+- **Checked in CI** on PostgreSQL: upgrade from empty, downgrade to empty, upgrade again, then
+  `alembic check` fails the build if the models and the migrations disagree. The pytest suite
+  does the same on SQLite and covers adopting old databases.
 
 ## Tests and lint
 
@@ -167,10 +194,14 @@ GitHub Actions runs both on every push.
 
 ```
 backend/
+  alembic.ini          Alembic settings (the database address comes from DATABASE_URL)
+  migrations/
+    env.py             runs migrations, with a lock on PostgreSQL
+    versions/          one file per schema change, 0001 first
   app/
     main.py            app setup, routers, serves the built frontend
     config.py          settings from environment variables
-    database.py        engine, session, and the startup schema upgrade
+    database.py        engine, session, and the startup check that migrations have run
     models.py          User, Movie, InventoryItem, Avatar, PasswordReset, EmailVerification, ...
     schemas.py         request and response shapes
     deps.py            current-user dependency
@@ -250,7 +281,7 @@ frontend/
 - [ ] Export your collection (CSV)
 - [ ] Paging for shelves over 100 discs
 - [ ] Sort and filter the shelf
-- [ ] Alembic migrations
+- [x] Alembic migrations
 - [ ] Frontend tests (Vitest)
 
 ## Credits

@@ -1,6 +1,10 @@
 from collections.abc import Iterator
+from pathlib import Path
 
-from sqlalchemy import Engine, create_engine, inspect, text
+from alembic.config import Config
+from alembic.migration import MigrationContext
+from alembic.script import ScriptDirectory
+from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.config import settings
@@ -10,68 +14,35 @@ connect_args = {"check_same_thread": False} if settings.database_url.startswith(
 engine = create_engine(settings.database_url, connect_args=connect_args, pool_pre_ping=True)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
+# backend/, where alembic.ini and migrations/ live (/app in the Docker image).
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+
 
 class Base(DeclarativeBase):
     pass
 
 
-def upgrade_schema(bind: Engine) -> None:
-    """Bring a database created by an older version of the app up to date.
+class SchemaOutOfDateError(RuntimeError):
+    pass
 
-    create_all() only creates missing tables, never changes existing ones. Until the project
-    moves to Alembic, these steps cover the changes since the first release. Each one checks
-    first, so running it again is harmless.
+
+def alembic_config() -> Config:
+    return Config(str(BACKEND_DIR / "alembic.ini"))
+
+
+def check_schema_is_current(bind: Engine) -> None:
+    """Refuse to start against a database that hasn't had the latest migrations.
+
+    The app never changes the schema itself: `alembic upgrade head` does, once per deploy.
     """
-    inspector = inspect(bind)
-    tables = inspector.get_table_names()
-    with bind.begin() as conn:
-        if "movies" in tables:
-            columns = {column["name"] for column in inspector.get_columns("movies")}
-            if "media_type" not in columns:
-                conn.execute(
-                    text(
-                        "ALTER TABLE movies ADD COLUMN media_type VARCHAR(10) "
-                        "NOT NULL DEFAULT 'movie'"
-                    )
-                )
-            indexes = {index["name"]: index for index in inspector.get_indexes("movies")}
-            # The first release made tmdb_id unique on its own. TV ids clash with film ids.
-            old = indexes.get("ix_movies_tmdb_id")
-            if old is not None and old.get("unique"):
-                conn.execute(text("DROP INDEX ix_movies_tmdb_id"))
-                conn.execute(text("CREATE INDEX ix_movies_tmdb_id ON movies (tmdb_id)"))
-            if "uq_movies_media_tmdb" not in indexes:
-                conn.execute(
-                    text("CREATE UNIQUE INDEX uq_movies_media_tmdb ON movies (media_type, tmdb_id)")
-                )
-
-        if "users" in tables:
-            columns = {column["name"] for column in inspector.get_columns("users")}
-            new_columns = {
-                "token_version": "INTEGER NOT NULL DEFAULT 0",
-                "totp_secret": "VARCHAR(64)",
-                "totp_enabled": "BOOLEAN NOT NULL DEFAULT FALSE",
-                "totp_last_step": "INTEGER",
-                "recovery_codes": "JSON",
-                "bio": "TEXT",
-                "failed_logins": "INTEGER NOT NULL DEFAULT 0",
-                # Accounts made before confirmation existed count as confirmed.
-                "email_verified": "BOOLEAN NOT NULL DEFAULT TRUE",
-                "locked_until": "TIMESTAMP WITH TIME ZONE",
-            }
-            for name, definition in new_columns.items():
-                if name not in columns:
-                    conn.execute(text(f"ALTER TABLE users ADD COLUMN {name} {definition}"))
-
-        if "inventory_items" in tables:
-            columns = {column["name"] for column in inspector.get_columns("inventory_items")}
-            if "format" not in columns:
-                conn.execute(
-                    text(
-                        "ALTER TABLE inventory_items ADD COLUMN format VARCHAR(10) "
-                        "NOT NULL DEFAULT 'dvd'"
-                    )
-                )
+    expected = set(ScriptDirectory.from_config(alembic_config()).get_heads())
+    with bind.connect() as conn:
+        current = set(MigrationContext.configure(conn).get_current_heads())
+    if current != expected:
+        raise SchemaOutOfDateError(
+            f"The database is at migration {', '.join(sorted(current)) or '(none)'}, but this "
+            f"code needs {', '.join(sorted(expected))}. Run `alembic upgrade head` in backend/."
+        )
 
 
 def get_db() -> Iterator[Session]:

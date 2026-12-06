@@ -9,15 +9,15 @@ from starlette.exceptions import HTTPException
 from starlette.types import Scope
 
 from app.config import settings
-from app.database import Base, engine, upgrade_schema
+from app.database import check_schema_is_current, engine
 from app.routers import account, auth, inventory, movies, password_reset, profile
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-    # Fine for a first version. Replace with Alembic migrations once the schema settles.
-    Base.metadata.create_all(bind=engine)
-    upgrade_schema(engine)
+    # Migrations run before the app starts (`alembic upgrade head`), never from here, so several
+    # copies of the app can't race to change the schema. This only checks they have run.
+    check_schema_is_current(engine)
     yield
 
 
