@@ -19,6 +19,13 @@ class Settings(BaseSettings):
     anthropic_api_key: str = ""
     photo_scan_model: str = "claude-opus-5-5"
     photo_scans_per_day: int = 20
+    # Photos read at the same time (each takes 10 s or more); more wait their turn in a queue.
+    photo_scan_workers: int = 2
+    # Limits on how often one IP address or user may call sensitive or costly endpoints.
+    rate_limits_enabled: bool = True
+    # The header holding the visitor's real IP address, if your host sets one you trust (e.g.
+    # "CF-Connecting-IP"). Otherwise see app/ratelimit.py client_ip() for how it's worked out.
+    client_ip_header: str = ""
     cors_origins: str = "http://localhost:5173"
     # The site's public address, used in links inside emails (password reset), e.g.
     # https://neverdisc.onrender.com. Required in production so links can't be pointed elsewhere.

@@ -4,14 +4,15 @@ import logging
 import secrets
 from datetime import UTC, datetime, timedelta
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 from sqlalchemy import delete, select, update
 
 from app import emails, mailer
 from app.config import settings
 from app.deps import CurrentUser, DbSession
 from app.links import aware, hash_token, site_url
-from app.models import EmailVerification, PasswordReset, PhotoScan, User
+from app.models import EmailVerification, PasswordReset, PhotoScanJob, User
+from app.ratelimit import per_ip, per_user
 from app.schemas import DeleteAccount, Message, ResendVerification, Token, VerifyEmail
 from app.security import create_access_token, verify_password
 
@@ -64,7 +65,9 @@ def send_confirmation(
     background.add_task(_deliver, email, f"{site}/verify-email?token={token}", site, changing)
 
 
-@router.post("/verify-email", response_model=Token)
+@router.post(
+    "/verify-email", response_model=Token, dependencies=[Depends(per_ip("link-token", 30, 900))]
+)
 def verify_email(payload: VerifyEmail, db: DbSession) -> Token:
     """Confirm an address from the emailed link, and log in (the link proves who it is)."""
     row = db.scalar(
@@ -99,7 +102,11 @@ def verify_email(payload: VerifyEmail, db: DbSession) -> Token:
     return Token(access_token=create_access_token(user.id, user.token_version or 0))
 
 
-@router.post("/resend-verification", response_model=Message)
+@router.post(
+    "/resend-verification",
+    response_model=Message,
+    dependencies=[Depends(per_ip("resend-verification", 10, 900))],
+)
 def resend_verification(
     payload: ResendVerification, request: Request, db: DbSession, background: BackgroundTasks
 ) -> Message:
@@ -121,7 +128,11 @@ def resend_verification(
     return Message(message=RESENT_MESSAGE)
 
 
-@router.post("/delete-account", status_code=status.HTTP_204_NO_CONTENT)
+@router.post(
+    "/delete-account",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(per_user("account", 10, 900))],
+)
 def delete_account(payload: DeleteAccount, user: CurrentUser, db: DbSession) -> Response:
     """Delete the account and everything in it. Needs the password (and a 2FA code if on)."""
     from app.routers.auth import _use_second_factor  # shared check, avoids a circular import
@@ -133,7 +144,7 @@ def delete_account(payload: DeleteAccount, user: CurrentUser, db: DbSession) -> 
 
     db.execute(delete(EmailVerification).where(EmailVerification.user_id == user.id))
     db.execute(delete(PasswordReset).where(PasswordReset.user_id == user.id))
-    db.execute(delete(PhotoScan).where(PhotoScan.user_id == user.id))
+    db.execute(delete(PhotoScanJob).where(PhotoScanJob.user_id == user.id))
     db.delete(user)  # also removes the shelf and profile picture
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -4,9 +4,10 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Re
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import select
 
-from app import lockout, two_factor
+from app import lockout, ratelimit, two_factor
 from app.deps import CurrentUser, DbSession
 from app.models import User
+from app.ratelimit import per_ip, per_user
 from app.schemas import (
     EmailChange,
     Message,
@@ -23,6 +24,10 @@ from app.schemas import (
 from app.security import create_access_token, hash_password, verify_password
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+# Changing email, password or two-factor needs the password: limit tries per user, so a stolen
+# login token can't be used to guess it.
+ACCOUNT_CHANGES = Depends(per_user("account", 10, 900))
 
 # The log-in page looks for this exact message to show the code box.
 TWO_FACTOR_REQUIRED = "Two-factor code required"
@@ -52,7 +57,12 @@ def _use_second_factor(user: User, code: str) -> bool:
     return False
 
 
-@router.post("/register", response_model=UserOut, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/register",
+    response_model=UserOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(per_ip("register", 10, 3600))],
+)
 def register(
     payload: UserCreate, request: Request, db: DbSession, background: BackgroundTasks
 ) -> User:
@@ -71,14 +81,17 @@ def register(
     return user
 
 
-@router.post("/login", response_model=Token)
+@router.post("/login", response_model=Token, dependencies=[Depends(per_ip("login", 30, 300))])
 def login(
     form: Annotated[OAuth2PasswordRequestForm, Depends()],
     db: DbSession,
     otp: Annotated[str | None, Form(description="Two-factor code, if turned on")] = None,
 ) -> Token:
     # The OAuth2 form calls the field "username"; we use the email there.
-    user = db.scalar(select(User).where(User.email == form.username.lower()))
+    email = form.username.lower()
+    # Per account as well as per address, so spreading guesses over many addresses doesn't help.
+    ratelimit.check("login-email", email, 10, 300)
+    user = db.scalar(select(User).where(User.email == email))
     if user is None:
         # Say so plainly so the page can point people to sign-up. Registering already reveals
         # whether an email is taken, so this gives nothing extra away.
@@ -120,7 +133,7 @@ def me(user: CurrentUser) -> User:
     return user
 
 
-@router.post("/email", response_model=Message)
+@router.post("/email", response_model=Message, dependencies=[ACCOUNT_CHANGES])
 def change_email(
     payload: EmailChange,
     user: CurrentUser,
@@ -147,7 +160,7 @@ def change_email(
     )
 
 
-@router.post("/password", response_model=Token)
+@router.post("/password", response_model=Token, dependencies=[ACCOUNT_CHANGES])
 def change_password(payload: PasswordChange, user: CurrentUser, db: DbSession) -> Token:
     """Change the password and sign out every other device. Returns a fresh token for this one."""
     _check_password(user, payload.current_password)
@@ -159,7 +172,7 @@ def change_password(payload: PasswordChange, user: CurrentUser, db: DbSession) -
     return Token(access_token=create_access_token(user.id, user.token_version))
 
 
-@router.post("/2fa/setup", response_model=TwoFactorSetup)
+@router.post("/2fa/setup", response_model=TwoFactorSetup, dependencies=[ACCOUNT_CHANGES])
 def start_two_factor(payload: PasswordConfirm, user: CurrentUser, db: DbSession) -> TwoFactorSetup:
     """Make a new secret to scan. It only takes effect once confirmed with /2fa/enable."""
     _check_password(user, payload.password)
@@ -174,7 +187,7 @@ def start_two_factor(payload: PasswordConfirm, user: CurrentUser, db: DbSession)
     )
 
 
-@router.post("/2fa/enable", response_model=RecoveryCodes)
+@router.post("/2fa/enable", response_model=RecoveryCodes, dependencies=[ACCOUNT_CHANGES])
 def enable_two_factor(payload: TwoFactorCode, user: CurrentUser, db: DbSession) -> RecoveryCodes:
     """Turn 2FA on once the app shows a matching code. Returns the recovery codes, once."""
     if user.totp_enabled:
@@ -194,7 +207,7 @@ def enable_two_factor(payload: TwoFactorCode, user: CurrentUser, db: DbSession) 
     return RecoveryCodes(recovery_codes=codes)
 
 
-@router.post("/2fa/disable", response_model=UserOut)
+@router.post("/2fa/disable", response_model=UserOut, dependencies=[ACCOUNT_CHANGES])
 def disable_two_factor(payload: TwoFactorDisable, user: CurrentUser, db: DbSession) -> User:
     _check_password(user, payload.password)
     if not user.totp_enabled:

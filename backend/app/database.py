@@ -45,6 +45,14 @@ def check_schema_is_current(bind: Engine) -> None:
         )
 
 
+def new_session() -> Session:
+    """A session outside a request: background jobs, the cache and rate limits use this.
+
+    Looks SessionLocal up when called, so tests can point it at their own database.
+    """
+    return SessionLocal()
+
+
 def get_db() -> Iterator[Session]:
     db = SessionLocal()
     try:

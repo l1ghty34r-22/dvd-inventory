@@ -166,6 +166,19 @@ class PhotoScanResult(BaseModel):
     scans_left: int
 
 
+class PhotoScanJobOut(BaseModel):
+    """A photo being read in the background. Ask again until status is "done" or "failed"."""
+
+    id: str
+    # "queued", "running", "done" or "failed".
+    status: str
+    scans_left: int
+    # Set once status is "done".
+    result: PhotoScanResult | None = None
+    # Why it failed, safe to show; set once status is "failed".
+    error: str | None = None
+
+
 class ProfileStats(BaseModel):
     email: EmailStr
     member_since: datetime

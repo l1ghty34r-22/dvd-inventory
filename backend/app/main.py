@@ -8,6 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 from starlette.types import Scope
 
+from app import photo_jobs, tmdb
 from app.config import settings
 from app.database import check_schema_is_current, engine
 from app.routers import account, auth, inventory, movies, password_reset, profile
@@ -19,6 +20,9 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     # copies of the app can't race to change the schema. This only checks they have run.
     check_schema_is_current(engine)
     yield
+    tmdb.close()
+    if isinstance(photo_jobs.runner, photo_jobs.ThreadRunner):
+        photo_jobs.runner.shutdown()
 
 
 app = FastAPI(title="NeverDisc API", version="0.1.0", lifespan=lifespan)

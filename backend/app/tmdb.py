@@ -1,16 +1,31 @@
-"""Small client for The Movie Database (TMDB) API. Covers both films and TV shows."""
+"""Small client for The Movie Database (TMDB) API. Covers both films and TV shows.
 
+One shared HTTP client (a connection pool), so calls reuse open connections instead of
+setting up a new HTTPS connection each time. Answers are cached (app/cache.py): trending and
+searches for an hour, a title's details for a day. That makes repeat requests quicker and keeps
+NeverDisc well inside TMDB's rate limits.
+"""
+
+import hashlib
+import threading
 from dataclasses import dataclass, field
+from datetime import timedelta
 from typing import Literal
+from urllib.parse import urlencode
 
 import httpx
 
+from app.cache import cache
 from app.config import settings
 
 API_BASE = "https://api.themoviedb.org/3"
 POSTER_BASE = "https://image.tmdb.org/t/p/w342"
 PHOTO_BASE = "https://image.tmdb.org/t/p/w185"
 CAST_LIMIT = 12
+
+TRENDING_TTL = timedelta(hours=1)
+SEARCH_TTL = timedelta(hours=1)
+DETAILS_TTL = timedelta(days=1)
 
 MediaType = Literal["movie", "tv"]
 MEDIA_TYPES: tuple[MediaType, ...] = ("movie", "tv")
@@ -35,19 +50,57 @@ class TmdbTitle:
     runtime: int | None = None
 
 
-def _get(path: str, params: dict[str, str] | None = None) -> dict:
+_client: httpx.Client | None = None
+_client_lock = threading.Lock()
+
+
+def _http() -> httpx.Client:
+    """The shared client, made on first use. httpx clients are safe to share across threads."""
+    global _client
+    if _client is None:
+        with _client_lock:
+            if _client is None:
+                _client = httpx.Client(
+                    base_url=API_BASE,
+                    timeout=10,
+                    limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
+                )
+    return _client
+
+
+def close() -> None:
+    """Close the shared client's connections (on shutdown)."""
+    global _client
+    if _client is not None:
+        _client.close()
+        _client = None
+
+
+def _cache_key(path: str, params: dict[str, str]) -> str:
+    # Hashed so any query fits the key column; the API key is never part of it.
+    raw = f"{path}?{urlencode(sorted(params.items()))}"
+    return "tmdb:" + hashlib.sha256(raw.encode()).hexdigest()
+
+
+def _get(path: str, params: dict[str, str] | None = None, ttl: timedelta | None = None) -> dict:
+    """GET from TMDB. With `ttl`, a cached answer is used if there is one, and saved if not."""
     if not settings.tmdb_api_key:
         raise TmdbNotConfiguredError("TMDB_API_KEY is not configured")
+    params = params or {}
+    key = _cache_key(path, params)
+    if ttl is not None:
+        cached = cache.get(key)
+        if cached is not None:
+            return cached
     try:
-        response = httpx.get(
-            f"{API_BASE}{path}",
-            params={"api_key": settings.tmdb_api_key, **(params or {})},
-            timeout=10,
-        )
+        response = _http().get(path, params={"api_key": settings.tmdb_api_key, **params})
         response.raise_for_status()
-        return response.json()
+        data = response.json()
     except (httpx.HTTPError, ValueError) as exc:
         raise TmdbError("TMDB request failed") from exc
+    if ttl is not None:
+        cache.set(key, data, ttl)
+    return data
 
 
 def _to_title(data: dict, media_type: MediaType) -> TmdbTitle:
@@ -76,7 +129,9 @@ def _to_title(data: dict, media_type: MediaType) -> TmdbTitle:
 
 def search_titles(query: str, limit: int = 12) -> list[TmdbTitle]:
     """Search films and TV shows together, in TMDB's relevance order."""
-    data = _get("/search/multi", {"query": query, "include_adult": "false"})
+    # "Matrix" and " matrix" are the same search, so they share one cache entry.
+    query = " ".join(query.lower().split())
+    data = _get("/search/multi", {"query": query, "include_adult": "false"}, ttl=SEARCH_TTL)
     results = [
         _to_title(result, result["media_type"])
         for result in data.get("results", [])
@@ -88,7 +143,7 @@ def search_titles(query: str, limit: int = 12) -> list[TmdbTitle]:
 
 def trending_titles(limit: int = 20) -> list[TmdbTitle]:
     """Films and TV shows popular this week, for browsing before you search."""
-    data = _get("/trending/all/week")
+    data = _get("/trending/all/week", ttl=TRENDING_TTL)
     results = [
         _to_title(result, result["media_type"])
         for result in data.get("results", [])
@@ -98,7 +153,7 @@ def trending_titles(limit: int = 20) -> list[TmdbTitle]:
 
 
 def get_title(tmdb_id: int, media_type: MediaType = "movie") -> TmdbTitle:
-    return _to_title(_get(f"/{media_type}/{tmdb_id}"), media_type)
+    return _to_title(_get(f"/{media_type}/{tmdb_id}", ttl=DETAILS_TTL), media_type)
 
 
 @dataclass
@@ -142,7 +197,7 @@ def get_details(tmdb_id: int, media_type: MediaType = "movie") -> TmdbDetails:
 def get_full(tmdb_id: int, media_type: MediaType = "movie") -> tuple[TmdbTitle, TmdbDetails]:
     """Basics (title, year, poster, genres, runtime) and details in a single TMDB call."""
     credits_key = "aggregate_credits" if media_type == "tv" else "credits"
-    data = _get(f"/{media_type}/{tmdb_id}", {"append_to_response": credits_key})
+    data = _get(f"/{media_type}/{tmdb_id}", {"append_to_response": credits_key}, ttl=DETAILS_TTL)
     return _to_title(data, media_type), _to_details(data, media_type, credits_key)
 
 

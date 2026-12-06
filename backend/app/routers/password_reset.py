@@ -4,7 +4,7 @@ import logging
 import secrets
 from datetime import UTC, datetime, timedelta
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from sqlalchemy import select, update
 
 from app import emails, lockout, mailer
@@ -12,6 +12,7 @@ from app.config import settings
 from app.deps import DbSession
 from app.links import aware, hash_token, site_url
 from app.models import PasswordReset, User
+from app.ratelimit import per_ip
 from app.schemas import ForgotPassword, ResetPassword
 from app.security import hash_password, verify_password
 
@@ -35,7 +36,7 @@ def _send_reset_email(to: str, link: str, site: str) -> None:
         log.exception("Could not send the password reset email")
 
 
-@router.post("/forgot-password")
+@router.post("/forgot-password", dependencies=[Depends(per_ip("forgot-password", 10, 900))])
 def forgot_password(
     payload: ForgotPassword, request: Request, db: DbSession, background: BackgroundTasks
 ) -> dict[str, str]:
@@ -74,7 +75,7 @@ def forgot_password(
     return {"message": SENT_MESSAGE}
 
 
-@router.post("/reset-password")
+@router.post("/reset-password", dependencies=[Depends(per_ip("link-token", 30, 900))])
 def reset_password(payload: ResetPassword, db: DbSession) -> dict[str, str]:
     reset = db.scalar(
         select(PasswordReset).where(PasswordReset.token_hash == hash_token(payload.token))

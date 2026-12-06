@@ -155,6 +155,15 @@ export interface PhotoScanResult {
   scans_left: number;
 }
 
+/** A photo being read in the background: ask again until it's "done" or "failed". */
+export interface PhotoScanJob {
+  id: string;
+  status: "queued" | "running" | "done" | "failed";
+  scans_left: number;
+  result: PhotoScanResult | null;
+  error: string | null;
+}
+
 export interface TitlePreview {
   tmdb_id: number;
   media_type: MediaType;
@@ -313,11 +322,15 @@ export const api = {
 
   photoScanStatus: () => request<PhotoScanStatus>("/movies/photo-scan"),
 
-  scanPhoto: (photo: Blob) => {
+  /** Starts reading a photo; answers at once with a job to follow. */
+  startPhotoScan: (photo: Blob) => {
     const body = new FormData();
     body.append("photo", photo, "photo.jpg");
-    return request<PhotoScanResult>("/movies/photo-scan", { method: "POST", body });
+    return request<PhotoScanJob>("/movies/photo-scan", { method: "POST", body });
   },
+
+  photoScanJob: (id: string) =>
+    request<PhotoScanJob>(`/movies/photo-scan/jobs/${encodeURIComponent(id)}`),
 
   previewTitle: (mediaType: MediaType, tmdbId: number) =>
     request<TitlePreview>(`/movies/${mediaType}/${tmdbId}`),

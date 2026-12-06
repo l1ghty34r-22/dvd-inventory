@@ -6,7 +6,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app import tmdb
+from app import database, photo_jobs, tmdb
 from app.config import settings
 from app.database import Base, get_db
 from app.main import app
@@ -85,8 +85,40 @@ def no_photo_reader(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "anthropic_api_key", "")
 
 
+class InlineRunner:
+    """Runs a photo-scan job straight away, so tests don't wait on a worker thread."""
+
+    def __init__(self) -> None:
+        self.paused = False
+        self.waiting: list = []
+
+    def submit(self, work, *args) -> None:
+        if self.paused:
+            self.waiting.append((work, args))  # a test can look at a queued job, then run it
+        else:
+            work(*args)
+
+    def run_waiting(self) -> None:
+        while self.waiting:
+            work, args = self.waiting.pop(0)
+            work(*args)
+
+
+@pytest.fixture(autouse=True)
+def job_runner(monkeypatch: pytest.MonkeyPatch) -> InlineRunner:
+    runner = InlineRunner()
+    monkeypatch.setattr(photo_jobs, "runner", runner)
+    return runner
+
+
+@pytest.fixture(autouse=True)
+def no_rate_limits(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Rate limits off, so tests can sign up freely. test_cache_and_limits turns them on."""
+    monkeypatch.setattr(settings, "rate_limits_enabled", False)
+
+
 @pytest.fixture
-def client() -> Iterator[TestClient]:
+def client(monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
     """A test client backed by a fresh in-memory SQLite database."""
     engine = create_engine(
         "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
@@ -102,6 +134,8 @@ def client() -> Iterator[TestClient]:
             db.close()
 
     app.dependency_overrides[get_db] = override_get_db
+    # Background jobs, the cache and rate limits open their own sessions: same test database.
+    monkeypatch.setattr(database, "SessionLocal", TestSession)
     # No "with" block on purpose: that would run the lifespan against the real database.
     yield TestClient(app)
     app.dependency_overrides.clear()

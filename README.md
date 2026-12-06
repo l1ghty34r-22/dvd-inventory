@@ -86,6 +86,9 @@ Copy `.env.example` to `.env` (never commit the real one) and fill in what you n
 | `ANTHROPIC_API_KEY` | Optional. Turns on adding discs from a photo (Claude reads the spines). Every photo is billed to this key. |
 | `PHOTO_SCAN_MODEL` | The Claude model that reads photos. Default `claude-opus-5-5`; `claude-haiku-5-5` is much cheaper. |
 | `PHOTO_SCANS_PER_DAY` | Photos each user may send in 24 hours. Default 20. |
+| `PHOTO_SCAN_WORKERS` | Photos read at the same time; more wait in a queue. Default 2. |
+| `RATE_LIMITS_ENABLED` | Limits per IP address and per user (see below). Default on. |
+| `CLIENT_IP_HEADER` | Optional: the header your host puts the visitor's real IP address in, e.g. `CF-Connecting-IP`. |
 
 ### Sending email
 
@@ -193,6 +196,41 @@ On a small table PostgreSQL may read every title rather than use the trigram ind
 the planner judging a full read of a few MB to be as cheap. It switches to the index as the
 table grows.
 
+## Scaling without extra services
+
+Everything below runs on the app and its one PostgreSQL database, so it works on a free plan.
+Each piece sits behind a small interface (`Cache`, `Limiter`, `Runner`) with a database version
+today; moving to Redis means writing one class each, with no change to the routes.
+
+- **TMDB** (`tmdb.py`, `cache.py`). One shared HTTP connection pool instead of a new connection
+  per call, and answers cached in the `api_cache` table: trending and searches for an hour,
+  a title's details for a day. Measured against the real TMDB: a first search 226 ms, the next
+  (reused connection) 91 ms, a repeat from the cache 1 ms. A cache failure is just a miss.
+- **Photo scans as background jobs** (`photo_jobs.py`). Reading a photo takes 10 seconds or
+  more, so the upload doesn't wait for it: it saves a job and answers **202** with its id in
+  about 30 ms; a small pool of worker threads, separate from the ones serving web requests, reads
+  the photo; the browser asks for the result every 1.5 seconds. A burst of photos queues up
+  instead of tying up the server. A job lost to a restart is reported failed after 5 minutes,
+  and failed jobs don't use up the daily allowance.
+- **Rate limits** (`ratelimit.py`), counted in the `rate_limits` table with one atomic upsert per
+  request, so every copy of the app shares the counts (50 simultaneous requests counted exactly
+  1 to 50 on PostgreSQL). Over the limit: **429** with `Retry-After`.
+
+| Limit | Per | Allowed |
+| --- | --- | --- |
+| Sign up | IP address | 10 an hour |
+| Log in | IP address, and per email | 30 / 10 per 5 minutes (on top of the account lock) |
+| Forgot password, resend confirmation | IP address | 10 per 15 minutes |
+| Using a link from an email | IP address | 30 per 15 minutes |
+| Changing email, password, two-factor, deleting the account | user | 10 per 15 minutes |
+| Searching titles / trending | user | 120 / 60 a minute |
+| Sending photos | user | 10 per 10 minutes (and 20 a day) |
+
+Per-address limits are generous on purpose: people on one network (an office, a phone carrier)
+can share an address. The visitor's address is taken from `CLIENT_IP_HEADER` if set, then
+Cloudflare's header, then the rightmost public address in `X-Forwarded-For`; the leftmost one
+is whatever the visitor sent, so it is never trusted.
+
 ## Tests and lint
 
 ```bash
@@ -229,8 +267,12 @@ backend/
     links.py           one-time email links: hashing, expiry, the site address
     emails.py          the emails NeverDisc sends (HTML and plain text)
     mailer.py          sending email: Gmail API, Brevo, Resend or SMTP
-    tmdb.py            TMDB client (films and TV)
+    tmdb.py            TMDB client (films and TV): one shared connection pool, cached answers
+    cache.py           key-value cache with expiry, in the database (Redis-shaped interface)
+    ratelimit.py       limits per IP address and per user; working out the visitor's IP
     photo_scan.py      reading titles off a photo of spines (Claude), matching them on TMDB
+    photo_jobs.py      photo scans as background jobs: queue, worker threads, results
+    catalog.py         TMDB titles as API results, with how many copies you own
     routers/
       auth.py          sign-up, log-in, me, change email and password, two-factor
       account.py       email confirmation, delete account
@@ -286,7 +328,8 @@ frontend/
 | GET | `/api/movies/search?q=` | Search TMDB films and TV shows (each with how many copies you own) |
 | GET | `/api/movies/trending` | Films and TV shows trending this week, for Explore |
 | GET | `/api/movies/photo-scan` | Whether photo scanning is on, and how many photos you have left today |
-| POST | `/api/movies/photo-scan` | Read the titles on a photo (`photo`, multipart) and match each to TMDB |
+| POST | `/api/movies/photo-scan` | Start reading a photo (`photo`, multipart): answers at once with **202** and a job id |
+| GET | `/api/movies/photo-scan/jobs/{id}` | A photo scan's status (`queued`, `running`, `done`, `failed`) and, once done, the titles read and matched |
 | GET | `/api/movies/{media_type}/{tmdb_id}` | A title's page from TMDB, and how many you own |
 
 ## Roadmap

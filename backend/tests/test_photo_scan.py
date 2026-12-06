@@ -21,19 +21,33 @@ def reader(monkeypatch: pytest.MonkeyPatch) -> list[SpineTitle]:
     return seen
 
 
-def scan(client, headers):
+def start(client, headers):
+    """Send a photo: 202 and a job id straight away (or an error)."""
     return client.post("/api/movies/photo-scan", headers=headers, files={"photo": PHOTO})
+
+
+def job(client, headers, job_id):
+    response = client.get(f"/api/movies/photo-scan/jobs/{job_id}", headers=headers)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def scan(client, headers):
+    """Send a photo and return the finished job (jobs run straight away in tests)."""
+    response = start(client, headers)
+    assert response.status_code == 202, response.text
+    return job(client, headers, response.json()["id"])
 
 
 def test_switched_off_without_a_key(client, auth_headers):
     status = client.get("/api/movies/photo-scan", headers=auth_headers).json()
     assert status == {"enabled": False, "daily_limit": 20, "scans_left": 20}
-    response = scan(client, auth_headers)
-    assert response.status_code == 503
+    assert start(client, auth_headers).status_code == 503
 
 
 def test_needs_login(client):
     assert client.get("/api/movies/photo-scan").status_code == 401
+    assert client.get("/api/movies/photo-scan/jobs/abc").status_code == 401
 
 
 def test_reads_and_matches_titles(client, auth_headers, reader):
@@ -51,9 +65,10 @@ def test_reads_and_matches_titles(client, auth_headers, reader):
         ]
     )
 
-    response = scan(client, auth_headers)
-    assert response.status_code == 200, response.text
-    body = response.json()
+    finished = scan(client, auth_headers)
+    assert finished["status"] == "done" and finished["error"] is None
+    assert finished["scans_left"] == 19
+    body = finished["result"]
     assert body["scans_left"] == 19
 
     matrix, heat, unknown = body["titles"]
@@ -73,12 +88,65 @@ def test_reads_and_matches_titles(client, auth_headers, reader):
     assert unknown["candidates"] == []
 
 
+def test_answers_at_once_and_the_job_can_be_followed(client, auth_headers, reader, job_runner):
+    """POST doesn't wait for the photo to be read: 202, queued, then done once a worker runs."""
+    reader.append(SpineTitle("Heat"))
+    job_runner.paused = True
+
+    response = start(client, auth_headers)
+    assert response.status_code == 202
+    queued = response.json()
+    assert queued["status"] == "queued" and queued["result"] is None
+    # A queued photo already counts, so a burst can't get past the daily allowance.
+    assert queued["scans_left"] == 19
+    assert job(client, auth_headers, queued["id"])["status"] == "queued"
+
+    job_runner.run_waiting()
+    done = job(client, auth_headers, queued["id"])
+    assert done["status"] == "done"
+    assert [t["read_title"] for t in done["result"]["titles"]] == ["Heat"]
+
+
+def test_job_ids_are_random_and_private(client, auth_headers, reader, job_runner):
+    from tests.conftest import register_and_login
+
+    job_runner.paused = True
+    first = start(client, auth_headers).json()["id"]
+    second = start(client, auth_headers).json()["id"]
+    assert len(first) == 32 and first != second
+
+    other = register_and_login(client, "someone@example.com")
+    response = client.get(f"/api/movies/photo-scan/jobs/{first}", headers=other)
+    assert response.status_code == 404
+    assert client.get("/api/movies/photo-scan/jobs/nope", headers=auth_headers).status_code == 404
+
+
+def test_a_job_lost_to_a_restart_is_reported_failed(client, auth_headers, reader, job_runner):
+    from datetime import UTC, datetime, timedelta
+
+    from app.database import get_db
+    from app.main import app
+    from app.models import PhotoScanJob
+
+    job_runner.paused = True  # never runs: as if the app restarted mid-job
+    job_id = start(client, auth_headers).json()["id"]
+    db = next(app.dependency_overrides[get_db]())
+    db.get(PhotoScanJob, job_id).created_at = datetime.now(UTC) - timedelta(minutes=10)
+    db.commit()
+    db.close()
+
+    lost = job(client, auth_headers, job_id)
+    assert lost["status"] == "failed" and "took too long" in lost["error"]
+    # A failed job gives the scan back.
+    assert lost["scans_left"] == 20
+
+
 def test_daily_allowance(client, auth_headers, reader, monkeypatch):
     monkeypatch.setattr(settings, "photo_scans_per_day", 2)
-    assert scan(client, auth_headers).json()["scans_left"] == 1
-    assert scan(client, auth_headers).json()["scans_left"] == 0
+    assert scan(client, auth_headers)["scans_left"] == 1
+    assert scan(client, auth_headers)["scans_left"] == 0
 
-    response = scan(client, auth_headers)
+    response = start(client, auth_headers)
     assert response.status_code == 429
     assert "2 photo scans" in response.json()["detail"]
     status = client.get("/api/movies/photo-scan", headers=auth_headers).json()
@@ -89,11 +157,11 @@ def test_allowance_is_per_user(client, auth_headers, reader, monkeypatch):
     from tests.conftest import register_and_login
 
     monkeypatch.setattr(settings, "photo_scans_per_day", 1)
-    assert scan(client, auth_headers).status_code == 200
-    assert scan(client, auth_headers).status_code == 429
+    assert start(client, auth_headers).status_code == 202
+    assert start(client, auth_headers).status_code == 429
 
     other = register_and_login(client, "someone@example.com")
-    assert scan(client, other).status_code == 200
+    assert start(client, other).status_code == 202
 
 
 def test_a_failed_read_does_not_use_a_scan(client, auth_headers, monkeypatch):
@@ -103,11 +171,24 @@ def test_a_failed_read_does_not_use_a_scan(client, auth_headers, monkeypatch):
         raise photo_scan.PhotoScanError("Couldn't read the photo just now.")
 
     monkeypatch.setattr(photo_scan, "read_titles", broken)
-    response = scan(client, auth_headers)
-    assert response.status_code == 502
-    assert response.json()["detail"] == "Couldn't read the photo just now."
+    failed = scan(client, auth_headers)
+    assert failed["status"] == "failed"
+    assert failed["error"] == "Couldn't read the photo just now."
+    assert failed["result"] is None
     status = client.get("/api/movies/photo-scan", headers=auth_headers).json()
     assert status["scans_left"] == 20
+
+
+def test_an_unexpected_error_fails_the_job_politely(client, auth_headers, monkeypatch):
+    monkeypatch.setattr(settings, "anthropic_api_key", "test-key")
+
+    def crash(image, media_type):
+        raise RuntimeError("bug")
+
+    monkeypatch.setattr(photo_scan, "read_titles", crash)
+    failed = scan(client, auth_headers)
+    assert failed["status"] == "failed"
+    assert "bug" not in failed["error"]  # no internals shown to the user
 
 
 def test_rejects_files_that_are_not_pictures(client, auth_headers, reader):
@@ -120,7 +201,7 @@ def test_rejects_files_that_are_not_pictures(client, auth_headers, reader):
 
 
 def test_deleting_the_account_removes_its_scans(client, auth_headers, reader):
-    assert scan(client, auth_headers).status_code == 200
+    assert start(client, auth_headers).status_code == 202
     response = client.post(
         "/api/auth/delete-account", headers=auth_headers, json={"password": "s3cret-pass"}
     )

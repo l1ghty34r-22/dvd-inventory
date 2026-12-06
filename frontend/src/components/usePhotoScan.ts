@@ -5,6 +5,30 @@ import { api } from "../api";
 import type { InventoryItem, NewInventoryItem, PhotoScanResult } from "../api";
 import { shrinkPhoto } from "../imageResize";
 
+const POLL_EVERY_MS = 1500;
+// The server gives up on a job after 5 minutes; the page stops waiting a little before.
+const GIVE_UP_AFTER_MS = 4 * 60_000;
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Send the photo, then ask how it's getting on until it's read. The server answers the upload
+ * at once with a job id and reads the photo in the background (it takes 10 seconds or more).
+ */
+async function readPhoto(file: File): Promise<PhotoScanResult> {
+  let job = await api.startPhotoScan(await shrinkPhoto(file));
+  const deadline = Date.now() + GIVE_UP_AFTER_MS;
+  while (job.status === "queued" || job.status === "running") {
+    if (Date.now() > deadline) throw new Error("Reading that photo is taking too long. Try again.");
+    await wait(POLL_EVERY_MS);
+    job = await api.photoScanJob(job.id);
+  }
+  if (job.status === "failed" || !job.result) {
+    throw new Error(job.error ?? "Couldn't read that photo. Try again.");
+  }
+  return job.result;
+}
+
 /**
  * Adding discs from a photo, shared by the Add popup and the Explore page: whether the
  * camera button shows, photos left today, reading a photo, and adding the reviewed titles.
@@ -22,7 +46,7 @@ export function usePhotoScan(onAdded: (items: InventoryItem[]) => void) {
   });
 
   const read = useMutation({
-    mutationFn: async (file: File) => api.scanPhoto(await shrinkPhoto(file)),
+    mutationFn: readPhoto,
     onSuccess: (scan) => setResult(scan),
     onSettled: () => void queryClient.invalidateQueries({ queryKey: ["photo-scan-status"] }),
   });

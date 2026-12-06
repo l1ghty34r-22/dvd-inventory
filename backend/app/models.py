@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy import (
     JSON,
@@ -128,16 +129,47 @@ class InventoryItem(Base):
     movie: Mapped[Movie] = relationship(lazy="joined")
 
 
-class PhotoScan(Base):
-    """One photo a user sent to be read. Counted for the daily allowance; the photo isn't kept."""
+class PhotoScanJob(Base):
+    """One photo sent to be read, as a background job. The photo itself is never stored.
 
-    __tablename__ = "photo_scans"
+    Jobs in the last 24 hours that didn't fail count towards the user's daily allowance.
+    """
 
-    id: Mapped[int] = mapped_column(primary_key=True)
+    __tablename__ = "photo_scan_jobs"
+
+    # Random, so job ids can't be guessed or counted.
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    # "queued", "running", "done" or "failed".
+    status: Mapped[str] = mapped_column(String(10), default="queued")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, index=True
     )
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The titles read and matched (PhotoScanResult without scans_left), once done.
+    result: Mapped[Any | None] = mapped_column(JSON)
+    error: Mapped[str | None] = mapped_column(String(300))
+
+
+class ApiCache(Base):
+    """Answers from outside services (TMDB), kept until they expire. See app/cache.py."""
+
+    __tablename__ = "api_cache"
+
+    key: Mapped[str] = mapped_column(String(100), primary_key=True)
+    value: Mapped[Any] = mapped_column(JSON)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+
+class RateLimitCounter(Base):
+    """Requests counted for one limit, one caller and one time window. See app/ratelimit.py."""
+
+    __tablename__ = "rate_limits"
+
+    # e.g. "login-ip:203.0.113.9:5900321": the limit, who, and which window.
+    key: Mapped[str] = mapped_column(String(255), primary_key=True)
+    count: Mapped[int] = mapped_column(Integer, default=0)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
 
 
 class PasswordReset(Base):
